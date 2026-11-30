@@ -78,13 +78,13 @@ into BerkeleyDB/CDB-backed systems
 third-party platform integrations
 TECHNICAL SKILLS & EDUCATION
 Program Management: Agile, Scrum, Program Governance, Roadmap Execution, Release Planning, Release
-Management, RAID Management, Dependency Management, Stakeholder Management
+Management, RAID & Dependency Management, Stakeholder Management, Program Health Dashboards
 AI & Agents: Claude API, multi-agent orchestration, tool use, RAG, evals, cost telemetry
 Languages: Python, Perl, Ruby, Bash
 Cloud & Infrastructure: AWS (ECS/Fargate, Lambda, SQS, EventBridge, SageMaker, S3, Athena, AWS SAM)
 Identity: Okta (OIDC SSO, SCIM provisioning)
 Data: MySQL, PostgreSQL, ClickHouse, Hive, DynamoDB
-Observability: Datadog, Prometheus, Grafana, distributed tracing, structured logging
+Observability: Datadog (dashboards, monitors, SLOs), Prometheus, Grafana, distributed tracing, structured logging
 Developer Tools: Git (GitHub, Bitbucket), Docker, OpenAPI, Claude Code, Jira, Confluence, Notion, n8n
 Education: Bachelor of Arts, International Relations, Tulane University
 Certifications: AWS Solutions Architect – Associate, Certified Scrum Master (CSM)
