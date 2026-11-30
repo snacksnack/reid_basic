@@ -13,7 +13,7 @@ const resume: ResumeData = {
   summary:
     'Senior Technical Program Manager / Platform Engineer building AI agents and workflow automation, on a hybrid background in software engineering, program leadership, and client-facing technical delivery. Track record spans large-scale platform migrations, ML/data platform delivery, and cross-functional initiatives on AWS, as well as production AI systems with the evaluation, observability, and cost controls to operate them.',
   skillCategories: [
-    { category: 'Program Management', items: ['Agile', 'Scrum', 'Program Governance', 'Roadmap Execution', 'Release Planning', 'Release Management', 'RAID Management', 'Dependency Management', 'Stakeholder Management'] },
+    { category: 'Program Management', items: ['Agile', 'Scrum', 'Program Governance', 'Roadmap Execution', 'Release Planning', 'Release Management', 'RAID Management', 'Dependency Management', 'Stakeholder Management', 'KPI Dashboards'] },
     { category: 'AI & Agents', items: ['Claude API', 'multi-agent orchestration', 'tool use', 'RAG', 'evals', 'cost telemetry'] },
     { category: 'Languages', items: ['Python', 'Perl', 'Ruby', 'Bash'] },
     { category: 'Cloud & Infrastructure', items: ['AWS (ECS/Fargate, Lambda, SQS, EventBridge, SageMaker, S3, Athena, AWS SAM)'] },

@@ -78,7 +78,7 @@ into BerkeleyDB/CDB-backed systems
 third-party platform integrations
 TECHNICAL SKILLS & EDUCATION
 Program Management: Agile, Scrum, Program Governance, Roadmap Execution, Release Planning, Release
-Management, RAID Management, Dependency Management, Stakeholder Management
+Management, RAID Management, Dependency Management, Stakeholder Management, KPI Dashboards
 AI & Agents: Claude API, multi-agent orchestration, tool use, RAG, evals, cost telemetry
 Languages: Python, Perl, Ruby, Bash
 Cloud & Infrastructure: AWS (ECS/Fargate, Lambda, SQS, EventBridge, SageMaker, S3, Athena, AWS SAM)
