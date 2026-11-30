@@ -46,7 +46,7 @@ CheetahMail / Experian — Solutions Developer / Client Solutions Team — 2008�
 • Integrated client imports, exports, and APIs, translating business requirements into scalable data workflows and third-party platform integrations
 
 TECHNICAL SKILLS
-Program Management: Agile, Scrum, Program Governance, Roadmap Execution, Release Planning, Release Management, RAID Management, Dependency Management, Stakeholder Management, KPI Dashboards
+Program Management: Agile, Scrum, Program Governance, Roadmap Execution, Release Planning, Release Management, RAID & Dependency Management, Stakeholder Management, Program Health Dashboards
 AI & Agents: Claude API, multi-agent orchestration, tool use, RAG, evals, cost telemetry
 Languages: Python, Perl, Ruby, Bash
 Cloud & Infrastructure: AWS (ECS/Fargate, Lambda, SQS, EventBridge, SageMaker, S3, Athena, AWS SAM)
