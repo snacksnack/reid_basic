@@ -56,8 +56,6 @@ export const programCopilot = {
   links: [
     { label: 'README and quickstart ↗', href: `${REPO}#readme`, primary: true },
     { label: 'Live app (sign-in required) ↗', href: 'https://copilot.hihelloreid.com' },
-    { label: 'Architecture ↗', href: `${REPO}/blob/main/docs/architecture.md` },
-    { label: 'Prompt history ↗', href: `${REPO}/blob/main/docs/prompt-history.md` },
     { label: 'GitHub ↗', href: REPO },
   ],
 
