@@ -65,23 +65,23 @@ export const programCopilot = {
   // absorbed and a two-week slip reaches the next story.
   scenarios: [
     {
-      label: 'PC-23 slips 5 working days',
+      label: 'If one story slips a week',
       moves: [
-        { key: 'PC-23', title: 'Adaptive rate limiting', from: 'Dec 7', to: 'Dec 14', days: 7 },
-        { key: 'PC-24', title: 'Shadow-mode rollout', from: 'Dec 23', to: 'Dec 23', days: 0 },
+        { key: 'PC-23', title: 'The story that slips', from: 'Dec 7', to: 'Dec 14', days: 7 },
+        { key: 'PC-24', title: 'The next story in line', from: 'Dec 23', to: 'Dec 23', days: 0 },
       ],
     },
     {
-      label: 'PC-23 slips 10 working days',
+      label: 'If it slips two weeks instead',
       moves: [
-        { key: 'PC-23', title: 'Adaptive rate limiting', from: 'Dec 7', to: 'Dec 21', days: 14 },
-        { key: 'PC-24', title: 'Shadow-mode rollout', from: 'Dec 23', to: 'Dec 25', days: 2 },
+        { key: 'PC-23', title: 'The story that slips', from: 'Dec 7', to: 'Dec 21', days: 14 },
+        { key: 'PC-24', title: 'The next story in line', from: 'Dec 23', to: 'Dec 25', days: 2 },
       ],
     },
   ] as SlipScenario[],
 
   slipCaption:
-    "Forecast finish dates from the scheduling engine for the same question at two sizes. The one-week slip is absorbed by the owner's other work, so nothing downstream moves; the two-week slip pushes the next story.",
+    "Forecast finish dates from the scheduling engine, asked the same question at two sizes. A one-week slip fits inside the owner's other work, so nothing after it moves. A two-week slip pushes the next story back.",
 } as const satisfies ProjectCardContent & {
   scenarios: SlipScenario[]
   slipCaption: string

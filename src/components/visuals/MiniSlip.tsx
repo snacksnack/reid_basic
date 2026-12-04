@@ -6,7 +6,7 @@ interface MiniSlipProps {
   caption: string
 }
 
-const moved = (days: number) => (days === 0 ? 'no change' : `+${days} days`)
+const moved = (days: number) => (days === 0 ? 'no change' : `${days} days later`)
 
 // The same what-if at two sizes (RC1-731): each story's forecast finish before
 // and after, so the absorbed slip and the propagated one sit side by side.
@@ -19,7 +19,7 @@ export default function MiniSlip({ scenarios, caption }: MiniSlipProps) {
         .map(
           (s) =>
             `${s.label}: ${s.moves
-              .map((m) => `${m.key} ${m.from} to ${m.to}, ${moved(m.days)}`)
+              .map((m) => `${m.title} finishes ${m.from}, now ${m.to}, ${moved(m.days)}`)
               .join('; ')}`,
         )
         .join('. ')}
@@ -30,11 +30,9 @@ export default function MiniSlip({ scenarios, caption }: MiniSlipProps) {
           <ul className="msl-moves">
             {s.moves.map((m) => (
               <li className={`msl-move${m.days === 0 ? ' still' : ''}`} key={m.key}>
-                <span className="msl-story">
-                  {m.key} · {m.title}
-                </span>
+                <span className="msl-story">{m.title}</span>
                 <span className="msl-dates">
-                  {m.from} → {m.to}
+                  finishes {m.from} → {m.to}
                 </span>
                 <span className="msl-delta">{moved(m.days)}</span>
               </li>

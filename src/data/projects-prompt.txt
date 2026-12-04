@@ -367,8 +367,8 @@ Technologies: Python, Cloudflare Workers, Durable Objects (SQLite), Cloudflare W
 Links: README and quickstart: https://github.com/snacksnack/cloudflare_tpm_agent#readme; Architecture: https://github.com/snacksnack/cloudflare_tpm_agent/blob/main/docs/architecture.md; Prompt history: https://github.com/snacksnack/cloudflare_tpm_agent/blob/main/docs/prompt-history.md; GitHub: https://github.com/snacksnack/cloudflare_tpm_agent
 
 Project: Program Copilot — scenarios [program-copilot]
-- PC-23 slips 5 working days — moves: Adaptive rate limiting — key: PC-23; from: Dec 7; to: Dec 14; days: 7 | Shadow-mode rollout — key: PC-24; from: Dec 23; to: Dec 23; days: 0
-- PC-23 slips 10 working days — moves: Adaptive rate limiting — key: PC-23; from: Dec 7; to: Dec 21; days: 14 | Shadow-mode rollout — key: PC-24; from: Dec 23; to: Dec 25; days: 2
+- If one story slips a week — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 14; days: 7 | The next story in line — key: PC-24; from: Dec 23; to: Dec 23; days: 0
+- If it slips two weeks instead — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 21; days: 14 | The next story in line — key: PC-24; from: Dec 23; to: Dec 25; days: 2
 
 Project: Program Copilot — slipCaption [program-copilot]
-Forecast finish dates from the scheduling engine for the same question at two sizes. The one-week slip is absorbed by the owner's other work, so nothing downstream moves; the two-week slip pushes the next story.
+Forecast finish dates from the scheduling engine, asked the same question at two sizes. A one-week slip fits inside the owner's other work, so nothing after it moves. A two-week slip pushes the next story back.

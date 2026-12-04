@@ -27,7 +27,7 @@
 
 .msl-move {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 5.5em;
+  grid-template-columns: minmax(0, 1fr) auto 7.5em;
   gap: 10px;
   align-items: baseline;
   padding: 0.26rem 0;
