@@ -1,6 +1,6 @@
 // Content for the Workbook to App card (RC1-698).
 // Source: the private workbook-to-app repo (epic RC1-604), the fourth FDE build:
-// a simulated engagement that turns Aswath Damodaran's public FCFF valuation
+// a simulated engagement that turns a public FCFF valuation
 // workbook into a web app. Figures are quoted from docs/phase4/report.md (the
 // sealed evaluation of the frozen build) and docs/phase5/release-validation/
 // report.md (the deployed image), which stay apart: the 2,996 of 3,000 result
@@ -34,7 +34,7 @@ export const workbookToApp = {
   kicker: 'Spreadsheet migration',
   lead: "Turns a public valuation spreadsheet into a web app that pulls a company's numbers from its SEC filings.",
   tagline:
-    "A simulated customer engagement: Aswath Damodaran's public FCFF valuation workbook, delivered as a web app. Enter a ticker, review the facts pulled from SEC filings and where each came from, confirm what the app can't decide, enter a price, and get a value per share. The calculation is compiled from the workbook and runs in code with no model call. Anything it can't answer cleanly is refused with a named reason. Every contract decision and release call was a human's.",
+    "A simulated customer engagement: a public FCFF valuation workbook, delivered as a web app. Enter a ticker, review the facts pulled from SEC filings and where each came from, confirm what the app can't decide, enter a price, and get a value per share. The calculation is compiled from the workbook and runs in code with no model call. Anything it can't answer cleanly is refused with a named reason. Every contract decision and release call was a human's.",
   note: 'The lookup needs an analyst: it fills about 30% of figures on its own, and the rest wait for a confirmation or an entry. Working sessions can expire mid-task, so save often. Validation: author-only. The acceptance walkthrough was run by an automated AI test agent operated by the author. No outside person took part, so this is not independent review.',
   result:
     'Its calculations matched an independent spreadsheet engine (LibreOffice 26.2.4.2) on 2,996 of 3,000 sampled cases and refused the other 4 rather than guess, in a sealed evaluation of the frozen build. The deployed image then reproduced the host\'s verdict on all 4,220 test cases. No company in a 30-company sample passed every lookup check.',
