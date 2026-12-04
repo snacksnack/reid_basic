@@ -1,4 +1,4 @@
-// Renders the eleven /work project data files into the plain-text RAG corpus
+// Renders the /work project data files into the plain-text RAG corpus
 // (projects-prompt.txt) the chatbot indexes alongside the resume (RC1-478).
 //
 // The TS files under src/data/ are the single source of truth for the /work

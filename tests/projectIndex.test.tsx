@@ -271,10 +271,10 @@ describe('ProjectIndex', () => {
     fireEvent.click(rowButton('Fleet Observability'))
     const panel = document.getElementById('fleet-obs-panel')!
     const names = [...panel.querySelectorAll('.mfl-name')].map((n) => n.textContent)
-    expect(names[0]).toBe('pr-review-agent')
-    expect(names[1]).toBe('launch-planner')
-    expect(names).toHaveLength(11)
-    expect(within(panel).getByText('$20.06')).toBeInTheDocument()
+    expect(names[0]).toBe('workbook-to-app')
+    expect(names[1]).toBe('pr-review-agent')
+    expect(names).toHaveLength(14)
+    expect(within(panel).getByText('$41.84')).toBeInTheDocument()
   })
 
   it('splits each fleet bar into production and test runs', () => {
@@ -282,14 +282,15 @@ describe('ProjectIndex', () => {
     fireEvent.click(rowButton('Fleet Observability'))
     const panel = document.getElementById('fleet-obs-panel')!
     const rows = [...panel.querySelectorAll('.mfl-row')]
-    // pr-review-agent has both; launch-planner ran only as evals this window.
-    expect(rows[0].querySelectorAll('.mfl-prod, .mfl-test')).toHaveLength(2)
-    expect(rows[1].querySelector('.mfl-prod')).toBeNull()
-    expect(rows[1].querySelector('.mfl-test')).not.toBeNull()
-    expect(within(panel).getByText(/production \$19\.93/)).toBeInTheDocument()
-    expect(within(panel).getByText(/test runs \$9\.83/)).toBeInTheDocument()
+    // workbook-to-app was a build this window, all test runs; pr-review-agent
+    // has both.
+    expect(rows[0].querySelector('.mfl-prod')).toBeNull()
+    expect(rows[0].querySelector('.mfl-test')).not.toBeNull()
+    expect(rows[1].querySelectorAll('.mfl-prod, .mfl-test')).toHaveLength(2)
+    expect(within(panel).getByText(/production \$42\.02/)).toBeInTheDocument()
+    expect(within(panel).getByText(/test runs \$82\.61/)).toBeInTheDocument()
     expect(panel.querySelector('.mfl')!.getAttribute('aria-label')).toMatch(
-      /pr-review-agent: \$20\.06 \(production \$17\.48, test runs \$2\.57\)/,
+      /pr-review-agent: \$41\.84 \(production \$39\.77, test runs \$2\.07\)/,
     )
   })
 
@@ -301,10 +302,10 @@ describe('ProjectIndex', () => {
       [...panel.querySelectorAll('.mfl-row')]
         .find((r) => r.querySelector('.mfl-name')!.textContent === app)!
         .querySelector('.mfl-run')!.textContent
-    expect(run('pr-review-agent')).toBe('10¢ / review')
-    expect(run('hihelloreid-chat')).toBe('0.01¢ / reply')
+    expect(run('pr-review-agent')).toBe('11¢ / review')
+    expect(run('hihelloreid-chat')).toBe('0.4¢ / reply')
     expect(run('launch-planner')).toBe('test runs only')
-    expect(run('esp-migration-agent')).toBe('too few runs')
+    expect(run('program-copilot')).toBe('too few runs')
   })
 
   it('keeps the smallest app visible rather than a zero-width bar', () => {
