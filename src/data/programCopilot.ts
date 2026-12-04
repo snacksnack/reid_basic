@@ -7,8 +7,8 @@
 // absorbed-versus-propagated split).
 //
 // The program it answers about is synthetic, so the card says so. The hosted
-// app sits behind Cloudflare Access and Okta and visitors cannot sign in,
-// so the links point at the repo's reviewer quickstart rather than the app.
+// app sits behind Cloudflare Access and Okta, so its link says sign-in is
+// required; the README quickstart stays primary because anyone can run it.
 
 import type { ProjectCardContent } from './projectCard'
 
@@ -55,6 +55,7 @@ export const programCopilot = {
 
   links: [
     { label: 'README and quickstart ↗', href: `${REPO}#readme`, primary: true },
+    { label: 'Live app (sign-in required) ↗', href: 'https://copilot.hihelloreid.com' },
     { label: 'Architecture ↗', href: `${REPO}/blob/main/docs/architecture.md` },
     { label: 'Prompt history ↗', href: `${REPO}/blob/main/docs/prompt-history.md` },
     { label: 'GitHub ↗', href: REPO },
