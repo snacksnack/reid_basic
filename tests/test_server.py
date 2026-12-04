@@ -656,6 +656,7 @@ class TestChunkProjects:
         "api-compatibility-lab",
         "poc-benchmark-agent",
         "customer-install-kit",
+        "program-copilot",
         "portfolio",  # the catalog chunk (RC1-479)
     }
 

@@ -13,6 +13,7 @@ import MiniReconcile from './visuals/MiniReconcile'
 import MiniBlindspot from './visuals/MiniBlindspot'
 import MiniCeiling from './visuals/MiniCeiling'
 import MiniHandoff from './visuals/MiniHandoff'
+import MiniSlip from './visuals/MiniSlip'
 import { launchPlanner } from '../data/launchPlanner'
 import { driftDetector } from '../data/driftDetector'
 import { incidentSummarizer } from '../data/incidentSummarizer'
@@ -26,6 +27,7 @@ import { espMigrationAgent } from '../data/espMigrationAgent'
 import { apiCompatibilityLab } from '../data/apiCompatibilityLab'
 import { pocBenchmarkAgent } from '../data/pocBenchmarkAgent'
 import { customerInstallKit } from '../data/customerInstallKit'
+import { programCopilot } from '../data/programCopilot'
 import type { ProjectCardContent } from '../data/projectCard'
 import './ProjectIndex.css'
 
@@ -52,8 +54,16 @@ const ENTRIES: Entry[] = [
     visual: <MiniGantt tasks={launchPlanner.gantt} compact />,
     teaser: true,
   },
-  // Second on purpose (RC1-549): the lead FDE project, the engagement story
-  // applications now open with, and the newest system on the page.
+  // Second (RC1-731): the newest system and the closest to program management
+  // itself, so it sits beside the flagship planner rather than among the FDE
+  // engagement rows.
+  {
+    id: 'program-copilot',
+    content: programCopilot,
+    visual: <MiniSlip scenarios={programCopilot.scenarios} caption={programCopilot.slipCaption} />,
+  },
+  // Third (was second, RC1-549): the lead FDE project, the engagement story
+  // applications open with.
   {
     id: 'esp-migration',
     content: espMigrationAgent,
@@ -64,7 +74,7 @@ const ENTRIES: Entry[] = [
       />
     ),
   },
-  // Third (RC1-612): the newest work and the second FDE row, so it sits with
+  // Fourth (RC1-612): the newest work and the second FDE row, so it sits with
   // the engagement story above it rather than at the bottom. Carried an
   // "In progress" chip until RC1-622, which was the wrong shape of claim: the
   // gap it was hedging against is that the integration inventory is declared
@@ -84,7 +94,7 @@ const ENTRIES: Entry[] = [
       />
     ),
   },
-  // Fourth (RC1-635): the third FDE row, kept with the other two engagement
+  // Fifth (RC1-635): the third FDE row, kept with the other two engagement
   // stories. Its headline is a refusal, which is the point of the row.
   {
     id: 'poc-benchmark',
@@ -97,7 +107,7 @@ const ENTRIES: Entry[] = [
       />
     ),
   },
-  // Fifth (RC1-645): the third FDE build, the ESP agent installed and supported
+  // Sixth (RC1-645): the third FDE build, the ESP agent installed and supported
   // in a customer's own cloud, kept with the engagement rows above it.
   {
     id: 'install-kit',
@@ -106,7 +116,7 @@ const ENTRIES: Entry[] = [
       <MiniHandoff steps={customerInstallKit.steps} caption={customerInstallKit.handoffCaption} />
     ),
   },
-  // Sixth (was second, RC1-410): the most engineered system on the page, and
+  // Seventh (was second, RC1-410): the most engineered system on the page, and
   // the row whose own numbers the harness below it produced.
   {
     id: 'pr-agent',
@@ -186,7 +196,8 @@ const ENTRIES: Entry[] = [
 // shipped one, and the sentence has to survive the next row that isn't.
 const NUMBER_WORDS = [
   'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
-  'eleven', 'twelve', 'thirteen', 'fourteen',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen',
+  'nineteen', 'twenty',
 ]
 const numberWord = (n: number) => NUMBER_WORDS[n] ?? String(n)
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)

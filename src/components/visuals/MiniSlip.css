@@ -1,0 +1,66 @@
+/* One what-if at two sizes (RC1-731). A story that did not move reads in the
+   success color; a moved one in caution, so the absorbed case is visible
+   without reading the dates. */
+.msl {
+  margin: 0;
+  font-family: 'Space Mono', ui-monospace, monospace;
+}
+
+.msl-scenario + .msl-scenario {
+  margin-top: 0.5rem;
+}
+
+.msl-label {
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
+  font-size: 0.56rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.msl-moves {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.msl-move {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 7.5em;
+  gap: 10px;
+  align-items: baseline;
+  padding: 0.26rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--muted) 18%, transparent);
+  font-size: 0.64rem;
+  line-height: 1.35;
+}
+
+.msl-story {
+  min-width: 0;
+  overflow-wrap: break-word;
+  color: var(--text);
+}
+
+.msl-dates {
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.msl-delta {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--caution);
+}
+
+.msl-move.still .msl-delta {
+  color: var(--success);
+}
+
+.msl-caption {
+  margin-top: 0.4rem;
+  font-size: 0.6rem;
+  line-height: 1.45;
+  color: var(--muted);
+}

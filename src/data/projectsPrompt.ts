@@ -25,6 +25,7 @@ import { espMigrationAgent } from './espMigrationAgent'
 import { apiCompatibilityLab } from './apiCompatibilityLab'
 import { pocBenchmarkAgent } from './pocBenchmarkAgent'
 import { customerInstallKit } from './customerInstallKit'
+import { programCopilot } from './programCopilot'
 
 export const PROJECTS: ReadonlyArray<{ slug: string; content: Record<string, unknown> }> = [
   { slug: 'launch-planner', content: launchPlanner },
@@ -40,6 +41,7 @@ export const PROJECTS: ReadonlyArray<{ slug: string; content: Record<string, unk
   { slug: 'api-compatibility-lab', content: apiCompatibilityLab },
   { slug: 'poc-benchmark-agent', content: pocBenchmarkAgent },
   { slug: 'customer-install-kit', content: customerInstallKit },
+  { slug: 'program-copilot', content: programCopilot },
 ]
 
 // Card/overview fields folded into the single overview paragraph, in this

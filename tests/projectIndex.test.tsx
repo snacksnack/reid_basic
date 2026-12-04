@@ -22,6 +22,7 @@ const ALL_NAMES = [
   'API Compatibility Lab',
   'POC Benchmark Agent',
   'Customer Install Kit',
+  'Program Copilot',
 ]
 
 const rowButton = (name: string | RegExp) =>
@@ -107,7 +108,7 @@ describe('ProjectIndex', () => {
 
   it('counts the systems in the thesis rather than hardcoding the total', () => {
     render(<ProjectIndex />)
-    expect(screen.getByText(/^Thirteen shipped systems on one thesis:/)).toBeInTheDocument()
+    expect(screen.getByText(/^Fourteen shipped systems on one thesis:/)).toBeInTheDocument()
   })
 
   // RC1-622: no row carries a status now. The API Compatibility Lab gave its
@@ -117,7 +118,7 @@ describe('ProjectIndex', () => {
   // on scope and not a stage of work.
   it('counts every row as shipped and drops the still-being-built clause', () => {
     render(<ProjectIndex />)
-    expect(document.querySelectorAll('.pi-row')).toHaveLength(13)
+    expect(document.querySelectorAll('.pi-row')).toHaveLength(14)
     expect(document.querySelectorAll('.pi-status')).toHaveLength(0)
     expect(screen.queryByText(/still being built/)).not.toBeInTheDocument()
   })
@@ -174,15 +175,28 @@ describe('ProjectIndex', () => {
 
   // --- the headline measurement and the promoted row (RC1-410) ----------
 
-  it('places the four FDE rows second to fifth, and the PR Review Agent sixth', () => {
+  it('places Program Copilot second, the four FDE rows third to sixth, and the PR Review Agent seventh', () => {
     render(<ProjectIndex />)
     const names = [...document.querySelectorAll('.pi-row .pi-name')].map((n) => n.textContent)
     expect(names[0]).toBe('Launch Planner')
-    expect(names[1]).toBe('ESP Migration Agent')
-    expect(names[2]).toBe('API Compatibility Lab')
-    expect(names[3]).toBe('POC Benchmark Agent')
-    expect(names[4]).toBe('Customer Install Kit')
-    expect(names[5]).toBe('PR Review Agent')
+    expect(names[1]).toBe('Program Copilot')
+    expect(names[2]).toBe('ESP Migration Agent')
+    expect(names[3]).toBe('API Compatibility Lab')
+    expect(names[4]).toBe('POC Benchmark Agent')
+    expect(names[5]).toBe('Customer Install Kit')
+    expect(names[6]).toBe('PR Review Agent')
+  })
+
+  // --- the what-if row (RC1-731) ------------------------------------------
+
+  it('shows the same slip absorbed at one size and propagated at the other', () => {
+    render(<ProjectIndex />)
+    fireEvent.click(rowButton('Program Copilot'))
+    const fig = document.querySelector('.msl')!
+    expect(fig.querySelectorAll('.msl-scenario')).toHaveLength(2)
+    expect(fig.querySelectorAll('.msl-move')).toHaveLength(4)
+    expect(fig.querySelectorAll('.msl-move.still')).toHaveLength(1)
+    expect(within(fig as HTMLElement).getByText('2 days later')).toBeInTheDocument()
   })
 
   // --- the handoff row (RC1-645) ------------------------------------------
@@ -373,13 +387,13 @@ describe('ProjectIndex teaser (the résumé’s short index)', () => {
     )
     expect(screen.queryByText('Job Scout')).not.toBeInTheDocument()
 
-    const more = screen.getByText('See all thirteen projects →')
+    const more = screen.getByText('See all fourteen projects →')
     expect(more).toHaveAttribute('href', '/work')
   })
 
   it('still counts every shipped system in the thesis, and drops the expand-all control', () => {
     render(<ProjectIndex teaser />)
-    expect(screen.getByText(/^Thirteen shipped systems on one thesis:/)).toBeInTheDocument()
+    expect(screen.getByText(/^Fourteen shipped systems on one thesis:/)).toBeInTheDocument()
     expect(screen.getByText(/Three of them below\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Expand all' })).not.toBeInTheDocument()
   })
