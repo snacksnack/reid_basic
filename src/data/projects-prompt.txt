@@ -1,5 +1,5 @@
 Project: Reid Collins's project portfolio [portfolio]
-All 15 personal engineering projects on the /work page (hihelloreid.com/work):
+All 14 personal engineering projects on the /work page (hihelloreid.com/work):
 - Launch Planner [launch-planner]: An agentic delivery planner for migrations and launches.
 - Dependency Drift Detector [drift-detector]: Watches a Jira dependency graph for upstream slips.
 - AI Incident Summarizer [incident-summarizer]: Correlates three alert firehoses into one incident.
@@ -14,7 +14,6 @@ All 15 personal engineering projects on the /work page (hihelloreid.com/work):
 - POC Benchmark Agent [poc-benchmark-agent]: Benchmarks a prospect's Postgres queries to find the cheapest compute size and indexes that meet their latency targets.
 - Customer Install Kit [customer-install-kit]: Installs the ESP agent in a customer's own cloud and supports it when it breaks, with no access to their systems.
 - Program Copilot [program-copilot]: Answers questions about a program's schedule and turns what-ifs into changes a human approves.
-- Workbook to App [workbook-to-app]: Turns a public valuation spreadsheet into a web app that pulls a company's numbers from its SEC filings.
 
 Project: Launch Planner [launch-planner]
 Category: Flagship project
@@ -376,20 +375,3 @@ Project: Program Copilot — scenarios [program-copilot]
 
 Project: Program Copilot — slipCaption [program-copilot]
 Forecast finish dates from the scheduling engine, asked the same question at two sizes. A one-week slip fits inside the owner's other work, so nothing after it moves. A two-week slip pushes the next story back.
-
-Project: Workbook to App [workbook-to-app]
-Category: Spreadsheet migration
-Turns a public valuation spreadsheet into a web app that pulls a company's numbers from its SEC filings.
-A simulated customer engagement: a public valuation workbook, delivered as a web app. Enter a ticker, review the facts pulled from SEC filings and where each came from, confirm what the app can't decide, enter a price, and get a value per share. The calculation is compiled from the workbook and runs in code with no model call. Anything it can't answer cleanly is refused with a named reason. Every contract decision and release call was a human's.
-Design principle: The lookup needs an analyst: it fills about 30% of figures on its own, and the rest wait for a confirmation or an entry. Working sessions can expire mid-task, so save often. Validation: author-only. The acceptance walkthrough was run by an automated AI test agent operated by the author. No outside person took part, so this is not independent review.
-Headline result: Its calculations matched an independent spreadsheet engine (LibreOffice 26.2.4.2) on 2,996 of 3,000 sampled cases and refused the other 4 rather than guess, in a sealed evaluation of the frozen build. The deployed image then reproduced the host's verdict on all 4,220 test cases. No company in a 30-company sample passed every lookup check.
-Technologies: Python, LibreOffice (reference engine), SEC EDGAR, Fly.io, Okta OIDC, Docker, GitHub Actions
-Links: Live app: https://valuation.hihelloreid.com; The workbook (source page): https://pages.stern.nyu.edu/~adamodar/New_Home_Page/spreadsh.htm
-
-Project: Workbook to App — verdicts [workbook-to-app]
-- 3,000 random calculation cases — segments: agree — count: 2996; tone: agree | refused — count: 4; tone: refused
-- 1,220 constructed edge cases — segments: agree — count: 1058; tone: agree | refused — count: 122; tone: refused | out of contract — count: 40; tone: other
-- 15,600 lookup figures, 400 companies — segments: filled — count: 4747; tone: agree | waits for analyst — count: 4899; tone: other | not found — count: 5954; tone: refused
-
-Project: Workbook to App — verdictCaption [workbook-to-app]
-Sealed evaluation of the frozen build. No calculation case disagreed with the reference engine; out of contract means inputs declared invalid before the run. Lookup counts are coverage, not correctness.
