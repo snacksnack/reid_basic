@@ -1,0 +1,71 @@
+/* How each measured set came out (RC1-698). Agreement in the success color,
+   refusals in caution, everything else muted: a refusal is an outcome the
+   contract asks for, not a failure, so it gets its own hue rather than red. */
+.mvd {
+  margin: 0;
+  font-family: 'Space Mono', ui-monospace, monospace;
+}
+
+.mvd-row + .mvd-row {
+  margin-top: 0.6rem;
+}
+
+.mvd-label {
+  padding-bottom: 0.3rem;
+  font-size: 0.56rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.mvd-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.7rem;
+}
+
+.mvd-seg {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+}
+
+.mvd-seg.agree {
+  background: var(--success);
+}
+
+.mvd-seg.refused {
+  background: var(--caution);
+}
+
+.mvd-seg.other {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+.mvd-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  font-size: 0.62rem;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.mvd-key.agree {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.mvd-key.refused {
+  color: var(--caution);
+}
+
+.mvd-caption {
+  margin-top: 0.5rem;
+  font-size: 0.6rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
