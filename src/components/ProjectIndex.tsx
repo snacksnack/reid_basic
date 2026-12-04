@@ -14,7 +14,6 @@ import MiniBlindspot from './visuals/MiniBlindspot'
 import MiniCeiling from './visuals/MiniCeiling'
 import MiniHandoff from './visuals/MiniHandoff'
 import MiniSlip from './visuals/MiniSlip'
-import MiniVerdict from './visuals/MiniVerdict'
 import { launchPlanner } from '../data/launchPlanner'
 import { driftDetector } from '../data/driftDetector'
 import { incidentSummarizer } from '../data/incidentSummarizer'
@@ -29,7 +28,6 @@ import { apiCompatibilityLab } from '../data/apiCompatibilityLab'
 import { pocBenchmarkAgent } from '../data/pocBenchmarkAgent'
 import { customerInstallKit } from '../data/customerInstallKit'
 import { programCopilot } from '../data/programCopilot'
-import { workbookToApp } from '../data/workbookToApp'
 import type { ProjectCardContent } from '../data/projectCard'
 import './ProjectIndex.css'
 
@@ -118,15 +116,7 @@ const ENTRIES: Entry[] = [
       <MiniHandoff steps={customerInstallKit.steps} caption={customerInstallKit.handoffCaption} />
     ),
   },
-  // Seventh (RC1-698): the fourth FDE build, kept with the engagement rows
-  // above it. Its headline keeps the frozen evaluation and the deployed image
-  // apart, and its refusals get their own color rather than reading as misses.
-  {
-    id: 'workbook-to-app',
-    content: workbookToApp,
-    visual: <MiniVerdict rows={workbookToApp.verdicts} caption={workbookToApp.verdictCaption} />,
-  },
-  // Eighth (was second, RC1-410): the most engineered system on the page, and
+  // Seventh (was second, RC1-410): the most engineered system on the page, and
   // the row whose own numbers the harness below it produced.
   {
     id: 'pr-agent',

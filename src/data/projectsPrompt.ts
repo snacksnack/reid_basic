@@ -26,7 +26,6 @@ import { apiCompatibilityLab } from './apiCompatibilityLab'
 import { pocBenchmarkAgent } from './pocBenchmarkAgent'
 import { customerInstallKit } from './customerInstallKit'
 import { programCopilot } from './programCopilot'
-import { workbookToApp } from './workbookToApp'
 
 export const PROJECTS: ReadonlyArray<{ slug: string; content: Record<string, unknown> }> = [
   { slug: 'launch-planner', content: launchPlanner },
@@ -43,7 +42,6 @@ export const PROJECTS: ReadonlyArray<{ slug: string; content: Record<string, unk
   { slug: 'poc-benchmark-agent', content: pocBenchmarkAgent },
   { slug: 'customer-install-kit', content: customerInstallKit },
   { slug: 'program-copilot', content: programCopilot },
-  { slug: 'workbook-to-app', content: workbookToApp },
 ]
 
 // Card/overview fields folded into the single overview paragraph, in this

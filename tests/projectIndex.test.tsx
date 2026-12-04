@@ -23,7 +23,6 @@ const ALL_NAMES = [
   'POC Benchmark Agent',
   'Customer Install Kit',
   'Program Copilot',
-  'Workbook to App',
 ]
 
 const rowButton = (name: string | RegExp) =>
@@ -109,7 +108,7 @@ describe('ProjectIndex', () => {
 
   it('counts the systems in the thesis rather than hardcoding the total', () => {
     render(<ProjectIndex />)
-    expect(screen.getByText(/^Fifteen shipped systems on one thesis:/)).toBeInTheDocument()
+    expect(screen.getByText(/^Fourteen shipped systems on one thesis:/)).toBeInTheDocument()
   })
 
   // RC1-622: no row carries a status now. The API Compatibility Lab gave its
@@ -119,7 +118,7 @@ describe('ProjectIndex', () => {
   // on scope and not a stage of work.
   it('counts every row as shipped and drops the still-being-built clause', () => {
     render(<ProjectIndex />)
-    expect(document.querySelectorAll('.pi-row')).toHaveLength(15)
+    expect(document.querySelectorAll('.pi-row')).toHaveLength(14)
     expect(document.querySelectorAll('.pi-status')).toHaveLength(0)
     expect(screen.queryByText(/still being built/)).not.toBeInTheDocument()
   })
@@ -176,7 +175,7 @@ describe('ProjectIndex', () => {
 
   // --- the headline measurement and the promoted row (RC1-410) ----------
 
-  it('places Program Copilot second, the five FDE rows third to seventh, and the PR Review Agent eighth', () => {
+  it('places Program Copilot second, the four FDE rows third to sixth, and the PR Review Agent seventh', () => {
     render(<ProjectIndex />)
     const names = [...document.querySelectorAll('.pi-row .pi-name')].map((n) => n.textContent)
     expect(names[0]).toBe('Launch Planner')
@@ -185,20 +184,7 @@ describe('ProjectIndex', () => {
     expect(names[3]).toBe('API Compatibility Lab')
     expect(names[4]).toBe('POC Benchmark Agent')
     expect(names[5]).toBe('Customer Install Kit')
-    expect(names[6]).toBe('Workbook to App')
-    expect(names[7]).toBe('PR Review Agent')
-  })
-
-  // --- the verdict row (RC1-698) -------------------------------------------
-
-  it('shows refusals as their own outcome, never folded into agreement', () => {
-    render(<ProjectIndex />)
-    fireEvent.click(rowButton('Workbook to App'))
-    const fig = document.querySelector('.mvd')!
-    expect(fig.querySelectorAll('.mvd-row')).toHaveLength(3)
-    expect(within(fig as HTMLElement).getByText('2,996 agree')).toBeInTheDocument()
-    expect(within(fig as HTMLElement).getByText('4 refused')).toBeInTheDocument()
-    expect(fig.querySelectorAll('.mvd-seg.refused')).toHaveLength(3)
+    expect(names[6]).toBe('PR Review Agent')
   })
 
   // --- the what-if row (RC1-731) ------------------------------------------
@@ -402,13 +388,13 @@ describe('ProjectIndex teaser (the résumé’s short index)', () => {
     )
     expect(screen.queryByText('Job Scout')).not.toBeInTheDocument()
 
-    const more = screen.getByText('See all fifteen projects →')
+    const more = screen.getByText('See all fourteen projects →')
     expect(more).toHaveAttribute('href', '/work')
   })
 
   it('still counts every shipped system in the thesis, and drops the expand-all control', () => {
     render(<ProjectIndex teaser />)
-    expect(screen.getByText(/^Fifteen shipped systems on one thesis:/)).toBeInTheDocument()
+    expect(screen.getByText(/^Fourteen shipped systems on one thesis:/)).toBeInTheDocument()
     expect(screen.getByText(/Three of them below\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Expand all' })).not.toBeInTheDocument()
   })
