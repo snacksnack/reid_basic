@@ -14,6 +14,7 @@ import MiniBlindspot from './visuals/MiniBlindspot'
 import MiniCeiling from './visuals/MiniCeiling'
 import MiniHandoff from './visuals/MiniHandoff'
 import MiniSlip from './visuals/MiniSlip'
+import AppShot from './visuals/AppShot'
 import { launchPlanner } from '../data/launchPlanner'
 import { driftDetector } from '../data/driftDetector'
 import { incidentSummarizer } from '../data/incidentSummarizer'
@@ -60,7 +61,14 @@ const ENTRIES: Entry[] = [
   {
     id: 'program-copilot',
     content: programCopilot,
-    visual: <MiniSlip scenarios={programCopilot.scenarios} caption={programCopilot.slipCaption} />,
+    // The screenshot first (RC1-731): the app is behind sign-in, so this is the
+    // proof it exists; the what-if below it carries the scheduling claim.
+    visual: (
+      <>
+        <AppShot {...programCopilot.screenshot} />
+        <MiniSlip scenarios={programCopilot.scenarios} caption={programCopilot.slipCaption} />
+      </>
+    ),
   },
   // Third (was second, RC1-549): the lead FDE project, the engagement story
   // applications open with.
