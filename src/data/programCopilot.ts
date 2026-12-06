@@ -77,14 +77,14 @@ export const programCopilot = {
       label: 'If one story slips a week',
       moves: [
         { key: 'PC-23', title: 'The story that slips', from: 'Dec 7', to: 'Dec 14', days: 7 },
-        { key: 'PC-24', title: 'The next story in line', from: 'Dec 23', to: 'Dec 23', days: 0 },
+        { key: 'PC-24', title: 'The next story in line', from: 'Dec 21', to: 'Dec 21', days: 0 },
       ],
     },
     {
       label: 'If it slips two weeks instead',
       moves: [
         { key: 'PC-23', title: 'The story that slips', from: 'Dec 7', to: 'Dec 21', days: 14 },
-        { key: 'PC-24', title: 'The next story in line', from: 'Dec 23', to: 'Dec 25', days: 2 },
+        { key: 'PC-24', title: 'The next story in line', from: 'Dec 21', to: 'Dec 25', days: 4 },
       ],
     },
   ] as SlipScenario[],
