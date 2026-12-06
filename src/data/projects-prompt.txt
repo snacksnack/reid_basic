@@ -369,6 +369,11 @@ Headline result: Live at copilot.hihelloreid.com behind Cloudflare Access and Ok
 Technologies: Python, Cloudflare Workers, Durable Objects (SQLite), Cloudflare Workflows, Workers AI (Llama 3.3), AI Gateway, React, Cloudflare Access, Okta OIDC, Datadog LLM Observability
 Links: README and quickstart: https://github.com/snacksnack/cloudflare_tpm_agent#readme; Live app (sign-in required): https://copilot.hihelloreid.com; GitHub: https://github.com/snacksnack/cloudflare_tpm_agent
 
+Project: Program Copilot — screenshot [program-copilot]
+src: /images/program-copilot.jpg
+alt: Program Copilot's Board: three milestones marked late, unknown and on track with target and forecast dates, beside a chat answer to "What's blocking PC-24?" that cites each blocking story as a linked record.
+caption: The live Board. Milestone dates come from the scheduling engine; the chat answer cites every record it used.
+
 Project: Program Copilot — scenarios [program-copilot]
 - If one story slips a week — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 14; days: 7 | The next story in line — key: PC-24; from: Dec 23; to: Dec 23; days: 0
 - If it slips two weeks instead — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 21; days: 14 | The next story in line — key: PC-24; from: Dec 23; to: Dec 25; days: 2

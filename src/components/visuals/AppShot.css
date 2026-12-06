@@ -1,0 +1,33 @@
+/* A framed screenshot: a hairline border so the app's off-white page reads as
+   a separate surface from the panel. */
+.ash {
+  margin: 0 0 0.9rem;
+  font-family: 'Space Mono', ui-monospace, monospace;
+}
+
+.ash-link {
+  display: block;
+  border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.ash-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ash-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1600 / 524;
+}
+
+.ash-caption {
+  margin-top: 0.4rem;
+  font-size: 0.6rem;
+  line-height: 1.45;
+  color: var(--muted);
+}

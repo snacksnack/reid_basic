@@ -59,6 +59,16 @@ export const programCopilot = {
     { label: 'GitHub ↗', href: REPO },
   ],
 
+  // The live Board on the seeded program (RC1-731): one milestone in each of
+  // three states, and a chat answer citing the records it used. The app sits
+  // behind sign-in, so this is the only view of the UI most visitors get.
+  screenshot: {
+    src: '/images/program-copilot.jpg',
+    alt: "Program Copilot's Board: three milestones marked late, unknown and on track with target and forecast dates, beside a chat answer to \"What's blocking PC-24?\" that cites each blocking story as a linked record.",
+    caption:
+      'The live Board. Milestone dates come from the scheduling engine; the chat answer cites every record it used.',
+  },
+
   // The flagship what-if from the PRD, evaluated by the engine on the seeded
   // program: PC-23's owner has other started work, so a one-week slip is
   // absorbed and a two-week slip reaches the next story.
@@ -82,6 +92,7 @@ export const programCopilot = {
   slipCaption:
     "Forecast finish dates from the scheduling engine, asked the same question at two sizes. A one-week slip fits inside the owner's other work, so nothing after it moves. A two-week slip pushes the next story back.",
 } as const satisfies ProjectCardContent & {
+  screenshot: { src: string; alt: string; caption: string }
   scenarios: SlipScenario[]
   slipCaption: string
 }
