@@ -375,8 +375,8 @@ alt: Program Copilot's Board: three milestones marked late, unknown and on track
 caption: The live Board. Milestone dates come from the scheduling engine; the chat answer cites every record it used.
 
 Project: Program Copilot — scenarios [program-copilot]
-- If one story slips a week — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 14; days: 7 | The next story in line — key: PC-24; from: Dec 23; to: Dec 23; days: 0
-- If it slips two weeks instead — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 21; days: 14 | The next story in line — key: PC-24; from: Dec 23; to: Dec 25; days: 2
+- If one story slips a week — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 14; days: 7 | The next story in line — key: PC-24; from: Dec 21; to: Dec 21; days: 0
+- If it slips two weeks instead — moves: The story that slips — key: PC-23; from: Dec 7; to: Dec 21; days: 14 | The next story in line — key: PC-24; from: Dec 21; to: Dec 25; days: 4
 
 Project: Program Copilot — slipCaption [program-copilot]
 Forecast finish dates from the scheduling engine, asked the same question at two sizes. A one-week slip fits inside the owner's other work, so nothing after it moves. A two-week slip pushes the next story back.

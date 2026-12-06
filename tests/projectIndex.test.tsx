@@ -196,7 +196,7 @@ describe('ProjectIndex', () => {
     expect(fig.querySelectorAll('.msl-scenario')).toHaveLength(2)
     expect(fig.querySelectorAll('.msl-move')).toHaveLength(4)
     expect(fig.querySelectorAll('.msl-move.still')).toHaveLength(1)
-    expect(within(fig as HTMLElement).getByText('2 days later')).toBeInTheDocument()
+    expect(within(fig as HTMLElement).getByText('4 days later')).toBeInTheDocument()
   })
 
   // --- the handoff row (RC1-645) ------------------------------------------
