@@ -40,6 +40,31 @@
   border-top: 1px solid var(--tb-hair, #e4e3dd);
 }
 
+/* Group headings (RC1-765): a small mono label above each group's hairline.
+   scroll-margin clears the sticky status bar when a #anchor link lands here. */
+.pi-group {
+  scroll-margin-top: 4.5rem;
+}
+.pi-group + .pi-group {
+  margin-top: 2rem;
+}
+.pi-group-h {
+  margin: 0 0 0.5rem;
+  font-family: 'Space Mono', ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #55534c;
+}
+.pi-group-h a {
+  color: inherit;
+  text-decoration: none;
+}
+.pi-group-h a:hover {
+  color: var(--tb-ink, #16150f);
+}
+
 .pi-row {
   border-bottom: 1px solid var(--tb-hair, #e4e3dd);
 }
@@ -327,5 +352,8 @@
   }
   .pi-head {
     padding: 0.35rem 0.2rem;
+  }
+  .pi-group + .pi-group {
+    margin-top: 0.8rem;
   }
 }

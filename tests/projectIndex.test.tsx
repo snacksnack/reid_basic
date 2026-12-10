@@ -175,17 +175,7 @@ describe('ProjectIndex', () => {
 
   // --- the headline measurement and the promoted row (RC1-410) ----------
 
-  it('places Program Copilot second, the four FDE rows third to sixth, and the PR Review Agent seventh', () => {
-    render(<ProjectIndex />)
-    const names = [...document.querySelectorAll('.pi-row .pi-name')].map((n) => n.textContent)
-    expect(names[0]).toBe('Launch Planner')
-    expect(names[1]).toBe('Program Copilot')
-    expect(names[2]).toBe('ESP Migration Agent')
-    expect(names[3]).toBe('API Compatibility Lab')
-    expect(names[4]).toBe('POC Benchmark Agent')
-    expect(names[5]).toBe('Customer Install Kit')
-    expect(names[6]).toBe('PR Review Agent')
-  })
+  // Row order is asserted group by group in 'ProjectIndex groups' (RC1-765).
 
   // --- the what-if row (RC1-731) ------------------------------------------
 
@@ -376,6 +366,50 @@ describe('ProjectIndex', () => {
       'href',
       'https://snacksnack.github.io/agent-evals/',
     )
+  })
+})
+
+// RC1-765: TPM work first, then platform, then the FDE engagements, then the
+// rest, each group under an anchored heading.
+describe('ProjectIndex groups', () => {
+  const GROUPS: [string, string, string[]][] = [
+    ['programs', 'Running programs', ['Launch Planner', 'Program Copilot', 'TPM Workflow Automation']],
+    [
+      'platform',
+      'Platform and reliability',
+      ['PR Review Agent', 'Agent Evals', 'Fleet Observability', 'Dependency Drift Detector', 'AI Incident Summarizer'],
+    ],
+    [
+      'engagements',
+      'Customer engagements',
+      ['ESP Migration Agent', 'API Compatibility Lab', 'POC Benchmark Agent', 'Customer Install Kit'],
+    ],
+    ['other', 'Other builds', ['Job Scout', 'Concert Intelligence Agent']],
+  ]
+
+  it('renders the groups in order, each anchored and holding its rows in order', () => {
+    render(<ProjectIndex />)
+    const sections = Array.from(document.querySelectorAll('section.pi-group'))
+    expect(sections.map((s) => s.id)).toEqual(GROUPS.map(([id]) => id))
+    GROUPS.forEach(([id, label, names], i) => {
+      const section = sections[i] as HTMLElement
+      expect(within(section).getByRole('heading', { name: label })).toBeInTheDocument()
+      expect(within(section).getByRole('link', { name: label })).toHaveAttribute('href', `#${id}`)
+      const rows = Array.from(section.querySelectorAll('.pi-row'))
+      expect(rows).toHaveLength(names.length)
+      names.forEach((n, j) => expect(rows[j]).toHaveTextContent(n))
+    })
+  })
+
+  it('covers every project exactly once', () => {
+    render(<ProjectIndex />)
+    expect(GROUPS.flatMap(([, , names]) => names).sort()).toEqual([...ALL_NAMES].sort())
+    expect(document.querySelectorAll('section.pi-group .pi-row')).toHaveLength(ALL_NAMES.length)
+  })
+
+  it('keeps the teaser flat, with no group headings', () => {
+    render(<ProjectIndex teaser />)
+    expect(document.querySelectorAll('section.pi-group')).toHaveLength(0)
   })
 })
 

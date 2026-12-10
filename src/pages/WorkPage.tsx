@@ -37,7 +37,14 @@ export default function WorkPage() {
 
   useEffect(() => {
     document.title = 'Work — Reid Collins'
-    window.scrollTo(0, 0)
+    // A group anchor (/work#engagements, RC1-765) lands on its group; anything
+    // else starts at the top. The index renders client-side, so the browser's
+    // own hash jump has nothing to land on and is redone here.
+    const target = window.location.hash
+      ? document.getElementById(decodeURIComponent(window.location.hash.slice(1)))
+      : null
+    if (target) target.scrollIntoView()
+    else window.scrollTo(0, 0)
   }, [])
 
   return (
