@@ -43,26 +43,41 @@ import './ProjectIndex.css'
 
 interface Entry {
   id: string
+  group: GroupId
   content: ProjectCardContent
   visual: React.ReactNode
   teaser?: boolean // also shown in the homepage's short index
 }
 
+// RC1-765: the full index reads in four headed groups, TPM work first, then the
+// platform work that backs it, then the customer-engagement (FDE) builds, then
+// the rest. Each heading carries an anchor (/work#engagements) so an
+// application can link straight to the group it is about. The teaser stays a
+// flat three-row list.
+type GroupId = 'programs' | 'platform' | 'engagements' | 'other'
+
+const GROUPS: { id: GroupId; label: string }[] = [
+  { id: 'programs', label: 'Running programs' },
+  { id: 'platform', label: 'Platform and reliability' },
+  { id: 'engagements', label: 'Customer engagements' },
+  { id: 'other', label: 'Other builds' },
+]
+
+// Listed in group order so the source reads in the same order as the page.
 const ENTRIES: Entry[] = [
   {
     id: 'launch-planner',
+    group: 'programs',
     content: launchPlanner,
     visual: <MiniGantt tasks={launchPlanner.gantt} compact />,
     teaser: true,
   },
-  // Second (RC1-731): the newest system and the closest to program management
-  // itself, so it sits beside the flagship planner rather than among the FDE
-  // engagement rows.
+  // Program Copilot (RC1-731): the app is behind sign-in, so the screenshot
+  // leads as the proof it exists; the what-if below it carries the scheduling claim.
   {
     id: 'program-copilot',
+    group: 'programs',
     content: programCopilot,
-    // The screenshot first (RC1-731): the app is behind sign-in, so this is the
-    // proof it exists; the what-if below it carries the scheduling claim.
     visual: (
       <>
         <AppShot {...programCopilot.screenshot} />
@@ -70,64 +85,15 @@ const ENTRIES: Entry[] = [
       </>
     ),
   },
-  // Third (was second, RC1-549): the lead FDE project, the engagement story
-  // applications open with.
   {
-    id: 'esp-migration',
-    content: espMigrationAgent,
-    visual: (
-      <MiniReconcile
-        checks={espMigrationAgent.checks}
-        caption={espMigrationAgent.reconcileCaption}
-      />
-    ),
+    id: 'automation',
+    group: 'programs',
+    content: automationSuite,
+    visual: <MiniStageStrip stages={automationSuite.stages} />,
   },
-  // Fourth (RC1-612): the newest work and the second FDE row, so it sits with
-  // the engagement story above it rather than at the bottom. Carried an
-  // "In progress" chip until RC1-622, which was the wrong shape of claim: the
-  // gap it was hedging against is that the integration inventory is declared
-  // by the customer rather than discovered from their code, and closing that
-  // needs a codebase this will never be pointed at. A permanent limit on
-  // scope is not a progress state, and a chip promising a finish line that
-  // cannot arrive reads as abandoned rather than as honest. The honesty lives
-  // in the card's own copy, which says outright that this is an argument that
-  // holds rather than a finished tool.
-  {
-    id: 'compat-lab',
-    content: apiCompatibilityLab,
-    visual: (
-      <MiniBlindspot
-        breaks={apiCompatibilityLab.breaks}
-        caption={apiCompatibilityLab.blindCaption}
-      />
-    ),
-  },
-  // Fifth (RC1-635): the third FDE row, kept with the other two engagement
-  // stories. Its headline is a refusal, which is the point of the row.
-  {
-    id: 'poc-benchmark',
-    content: pocBenchmarkAgent,
-    visual: (
-      <MiniCeiling
-        shapes={pocBenchmarkAgent.shapes}
-        ceiling={pocBenchmarkAgent.ceiling}
-        caption={pocBenchmarkAgent.ceilingCaption}
-      />
-    ),
-  },
-  // Sixth (RC1-645): the third FDE build, the ESP agent installed and supported
-  // in a customer's own cloud, kept with the engagement rows above it.
-  {
-    id: 'install-kit',
-    content: customerInstallKit,
-    visual: (
-      <MiniHandoff steps={customerInstallKit.steps} caption={customerInstallKit.handoffCaption} />
-    ),
-  },
-  // Seventh (was second, RC1-410): the most engineered system on the page, and
-  // the row whose own numbers the harness below it produced.
   {
     id: 'pr-agent',
+    group: 'platform',
     content: prReviewAgent,
     visual: (
       <MiniReview
@@ -138,27 +104,29 @@ const ENTRIES: Entry[] = [
     ),
     teaser: true,
   },
-  // Still above most of the rows it grades: the harness that measures eight
-  // of the systems on this page.
+  // The harness that measures eight of the systems on this page.
   {
     id: 'agent-evals',
+    group: 'platform',
     content: agentEvals,
     visual: <MiniTrend series={agentEvals.series} caption={agentEvals.trendCaption} />,
   },
-  // Not an agent but the Datadog estate the other rows report into (RC1-410),
-  // so it sits with the three it is read alongside rather than among the agents.
+  // Not an agent but the Datadog estate the other rows report into (RC1-410).
   {
     id: 'fleet-obs',
+    group: 'platform',
     content: fleetObservability,
     visual: <MiniFleet apps={fleetObservability.apps} caption={fleetObservability.fleetCaption} />,
   },
   {
     id: 'drift',
+    group: 'platform',
     content: driftDetector,
     visual: <MiniDag chains={driftDetector.chains} />,
   },
   {
     id: 'incident',
+    group: 'platform',
     content: incidentSummarizer,
     visual: (
       <MiniFunnel
@@ -170,7 +138,54 @@ const ENTRIES: Entry[] = [
     teaser: true,
   },
   {
+    id: 'esp-migration',
+    group: 'engagements',
+    content: espMigrationAgent,
+    visual: (
+      <MiniReconcile
+        checks={espMigrationAgent.checks}
+        caption={espMigrationAgent.reconcileCaption}
+      />
+    ),
+  },
+  // No status chip since RC1-622: the integration inventory is declared by the
+  // customer rather than discovered from their code, a permanent limit on scope
+  // and not a stage of work. The card's own copy says so.
+  {
+    id: 'compat-lab',
+    group: 'engagements',
+    content: apiCompatibilityLab,
+    visual: (
+      <MiniBlindspot
+        breaks={apiCompatibilityLab.breaks}
+        caption={apiCompatibilityLab.blindCaption}
+      />
+    ),
+  },
+  // Its headline is a refusal, which is the point of the row (RC1-635).
+  {
+    id: 'poc-benchmark',
+    group: 'engagements',
+    content: pocBenchmarkAgent,
+    visual: (
+      <MiniCeiling
+        shapes={pocBenchmarkAgent.shapes}
+        ceiling={pocBenchmarkAgent.ceiling}
+        caption={pocBenchmarkAgent.ceilingCaption}
+      />
+    ),
+  },
+  {
+    id: 'install-kit',
+    group: 'engagements',
+    content: customerInstallKit,
+    visual: (
+      <MiniHandoff steps={customerInstallKit.steps} caption={customerInstallKit.handoffCaption} />
+    ),
+  },
+  {
     id: 'job-scout',
+    group: 'other',
     content: jobSearchAgent,
     visual: (
       <MiniBoard
@@ -181,12 +196,8 @@ const ENTRIES: Entry[] = [
     ),
   },
   {
-    id: 'automation',
-    content: automationSuite,
-    visual: <MiniStageStrip stages={automationSuite.stages} />,
-  },
-  {
     id: 'concert',
+    group: 'other',
     content: concertIntelligence,
     visual: (
       <MiniScorecard
@@ -234,6 +245,18 @@ export default function ProjectIndex({ teaser = false }: ProjectIndexProps) {
   const toggleAll = () =>
     setOpen(Object.fromEntries(entries.map((e) => [e.id, !allOpen])))
 
+  const renderRow = (e: Entry) => (
+    <ProjectIndexRow
+      key={e.id}
+      id={e.id}
+      content={e.content}
+      open={Boolean(open[e.id])}
+      onToggle={() => toggle(e.id)}
+    >
+      {e.visual}
+    </ProjectIndexRow>
+  )
+
   return (
     <>
       <div className="pi-thesis-row">
@@ -253,19 +276,20 @@ export default function ProjectIndex({ teaser = false }: ProjectIndexProps) {
         )}
       </div>
 
-      <div className="pi-index">
-        {entries.map((e) => (
-          <ProjectIndexRow
-            key={e.id}
-            id={e.id}
-            content={e.content}
-            open={Boolean(open[e.id])}
-            onToggle={() => toggle(e.id)}
-          >
-            {e.visual}
-          </ProjectIndexRow>
-        ))}
-      </div>
+      {teaser ? (
+        <div className="pi-index">{entries.map(renderRow)}</div>
+      ) : (
+        GROUPS.map((g) => (
+          <section key={g.id} className="pi-group" id={g.id} aria-labelledby={`${g.id}-h`}>
+            <h2 className="pi-group-h" id={`${g.id}-h`}>
+              <a href={`#${g.id}`}>{g.label}</a>
+            </h2>
+            <div className="pi-index">
+              {entries.filter((e) => e.group === g.id).map(renderRow)}
+            </div>
+          </section>
+        ))
+      )}
 
       {teaser && (
         <p className="pi-more-row">
