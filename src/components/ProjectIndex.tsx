@@ -91,6 +91,14 @@ const ENTRIES: Entry[] = [
     content: automationSuite,
     visual: <MiniStageStrip stages={automationSuite.stages} />,
   },
+  // Drift Detector (RC1-765): cross-team dependency slips are a program
+  // management problem, so it sits with the planners, not the platform rows.
+  {
+    id: 'drift',
+    group: 'programs',
+    content: driftDetector,
+    visual: <MiniDag chains={driftDetector.chains} />,
+  },
   {
     id: 'pr-agent',
     group: 'platform',
@@ -117,12 +125,6 @@ const ENTRIES: Entry[] = [
     group: 'platform',
     content: fleetObservability,
     visual: <MiniFleet apps={fleetObservability.apps} caption={fleetObservability.fleetCaption} />,
-  },
-  {
-    id: 'drift',
-    group: 'platform',
-    content: driftDetector,
-    visual: <MiniDag chains={driftDetector.chains} />,
   },
   {
     id: 'incident',
