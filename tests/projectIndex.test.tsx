@@ -373,11 +373,11 @@ describe('ProjectIndex', () => {
 // rest, each group under an anchored heading.
 describe('ProjectIndex groups', () => {
   const GROUPS: [string, string, string[]][] = [
-    ['programs', 'Running programs', ['Launch Planner', 'Program Copilot', 'TPM Workflow Automation']],
+    ['programs', 'Running programs', ['Launch Planner', 'Program Copilot', 'TPM Workflow Automation', 'Dependency Drift Detector']],
     [
       'platform',
       'Platform and reliability',
-      ['PR Review Agent', 'Agent Evals', 'Fleet Observability', 'Dependency Drift Detector', 'AI Incident Summarizer'],
+      ['PR Review Agent', 'Agent Evals', 'Fleet Observability', 'AI Incident Summarizer'],
     ],
     [
       'engagements',
