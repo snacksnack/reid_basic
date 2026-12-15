@@ -355,6 +355,10 @@ def run(dry_run: bool = False):
         cur.execute(
             "SELECT format, ip_address, user_agent, referrer, src, created_at "
             "FROM download_logs WHERE created_at >= NOW() - INTERVAL '24 hours' "
+            # RC1-823: count only full downloads; 304 and HEAD checks stay in
+            # the table for querying but are not downloads.
+            "AND (method IS NULL OR method = 'GET') "
+            "AND (status IS NULL OR status NOT IN (304, 404)) "
             "ORDER BY created_at"
         )
         download_rows = cur.fetchall()
