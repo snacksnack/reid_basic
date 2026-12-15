@@ -35,7 +35,16 @@ JavaScript.
 
 The homepage has a chat assistant for people reading the resume. It answers questions about Reid's experience, projects, and skills, grounded in the resume text (Claude Haiku over a retrieval index). Paste a job description and it returns a role-fit card: where Reid matches the role and where the real gaps are. It can also share Reid's scheduling link or pass a written message to him.
 
-The chat runs in the browser at https://www.hihelloreid.com/ and needs JavaScript. There is no public API for agents; use this file and the pages above.
+The chat runs in the browser at https://www.hihelloreid.com/ and needs JavaScript.
+
+## Ask API (for agents)
+
+Agents can ask the same questions over plain HTTP GET. Answers are plain text, grounded in the resume, and end with a link back to the site.
+
+- Question: https://www.hihelloreid.com/api/ask?q=What+AWS+services+has+Reid+run+in+production%3F
+- Role fit: https://www.hihelloreid.com/api/ask?role=<URL-encoded job description> returns matches, transferable areas, and real gaps.
+- Limits: q up to 500 characters, role up to 8000; 10 requests per hour per IP and a daily total cap (HTTP 429 when reached). Errors return JSON {"error": "..."}.
+- Read-only: the API cannot send messages or book meetings. To reach Reid, use the contact details below.
 
 ## Contact
 

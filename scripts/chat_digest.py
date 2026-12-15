@@ -135,6 +135,7 @@ def build_digest(
     match_rows: list[dict] | None = None,
     applications: list[dict] | None = None,
     as_of: date | None = None,
+    ask_rows: list[dict] | None = None,
 ) -> tuple[str, str]:
     """Pure formatter: rows in, (subject, body) out. No IO.
 
@@ -288,6 +289,23 @@ def build_digest(
             text += f"  {ip} - {v['where']} - {'; '.join(counts)} - {ua}\n"
         text += "\n"
 
+    if ask_rows:
+        # RC1-825: GET /api/ask, the agent endpoint. One line per request.
+        text += f"AGENT ASK API ({len(ask_rows)})\n"
+        text += RULE + "\n"
+        for a in ask_rows:
+            asked = (
+                f"role fit ({len(a['role_text'])} chars)"
+                if a.get("role_text")
+                else (a.get("question") or "")[:120]
+            )
+            ua = (a.get("user_agent") or "no user agent")[:70]
+            text += (
+                f"  {_time(a['created_at'])} - {a['ip_address']} - {a['status']} - "
+                f"{asked} - {ua}\n"
+            )
+        text += "\n"
+
     if contact_rows:
         text += f"CONTACT SUBMISSIONS ({len(contact_rows)})\n"
         text += RULE + "\n\n"
@@ -422,9 +440,21 @@ def run(dry_run: bool = False):
             conn.rollback()
             print(f"applications unavailable ({e}); digest continues", file=sys.stderr)
 
+        ask_rows: list[dict] = []
+        try:
+            cur.execute(
+                "SELECT ip_address, user_agent, question, role_text, status, created_at "
+                "FROM ask_logs WHERE created_at >= NOW() - INTERVAL '24 hours' "
+                "ORDER BY created_at"
+            )
+            ask_rows = cur.fetchall()
+        except Exception as e:
+            conn.rollback()
+            print(f"ask_logs unavailable ({e}); digest continues", file=sys.stderr)
+
     conn.close()
 
-    if not any([chat_rows, download_rows, view_rows, contact_rows, match_rows]):
+    if not any([chat_rows, download_rows, view_rows, contact_rows, match_rows, ask_rows]):
         print("No activity in the last 24 hours - skipping email.")
         return
 
@@ -432,7 +462,7 @@ def run(dry_run: bool = False):
     subject, text = build_digest(
         view_rows, download_rows, contact_rows, chat_rows, enrichment, history, today,
         self_ips=vi.self_ips(), match_rows=match_rows,
-        applications=applications, as_of=date.today(),
+        applications=applications, as_of=date.today(), ask_rows=ask_rows,
     )
 
     if dry_run:

@@ -328,3 +328,21 @@ class TestUnknownIp:
             [view("203.0.113.9", "/", t(10, 0))], [], [], [], {}, {}, TODAY
         )
         assert "203.0.113.9 - location unknown - desktop" in text
+
+
+class TestAskSection:
+    """RC1-825: /api/ask requests get their own digest section."""
+
+    def test_ask_rows_listed(self):
+        rows = [
+            {"ip_address": HUMAN_IP, "user_agent": "AgentX/1.0", "question": "AWS?", "role_text": None, "status": 200, "created_at": t(9, 0)},
+            {"ip_address": HUMAN_IP, "user_agent": "AgentX/1.0", "question": None, "role_text": "x" * 40, "status": 429, "created_at": t(9, 5)},
+        ]
+        _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY, ask_rows=rows)
+        section = text.split("AGENT ASK API (2)")[1]
+        assert "200 - AWS? - AgentX/1.0" in section
+        assert "429 - role fit (40 chars)" in section
+
+    def test_no_section_without_rows(self):
+        _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY)
+        assert "AGENT ASK API" not in text
