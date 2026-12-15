@@ -23,6 +23,7 @@ const ALL_NAMES = [
   'POC Benchmark Agent',
   'Customer Install Kit',
   'Program Copilot',
+  'Order Intake Desk',
 ]
 
 const rowButton = (name: string | RegExp) =>
@@ -108,7 +109,7 @@ describe('ProjectIndex', () => {
 
   it('counts the systems in the thesis rather than hardcoding the total', () => {
     render(<ProjectIndex />)
-    expect(screen.getByText(/^Fourteen shipped systems on one thesis:/)).toBeInTheDocument()
+    expect(screen.getByText(/^Fifteen shipped systems on one thesis:/)).toBeInTheDocument()
   })
 
   // RC1-622: no row carries a status now. The API Compatibility Lab gave its
@@ -118,7 +119,7 @@ describe('ProjectIndex', () => {
   // on scope and not a stage of work.
   it('counts every row as shipped and drops the still-being-built clause', () => {
     render(<ProjectIndex />)
-    expect(document.querySelectorAll('.pi-row')).toHaveLength(14)
+    expect(document.querySelectorAll('.pi-row')).toHaveLength(15)
     expect(document.querySelectorAll('.pi-status')).toHaveLength(0)
     expect(screen.queryByText(/still being built/)).not.toBeInTheDocument()
   })
@@ -382,7 +383,13 @@ describe('ProjectIndex groups', () => {
     [
       'engagements',
       'Customer engagements',
-      ['ESP Migration Agent', 'API Compatibility Lab', 'POC Benchmark Agent', 'Customer Install Kit'],
+      [
+        'ESP Migration Agent',
+        'Order Intake Desk',
+        'API Compatibility Lab',
+        'POC Benchmark Agent',
+        'Customer Install Kit',
+      ],
     ],
     ['other', 'Other builds', ['Job Scout', 'Concert Intelligence Agent']],
   ]
@@ -422,13 +429,13 @@ describe('ProjectIndex teaser (the résumé’s short index)', () => {
     )
     expect(screen.queryByText('Job Scout')).not.toBeInTheDocument()
 
-    const more = screen.getByText('See all fourteen projects →')
+    const more = screen.getByText('See all fifteen projects →')
     expect(more).toHaveAttribute('href', '/work')
   })
 
   it('still counts every shipped system in the thesis, and drops the expand-all control', () => {
     render(<ProjectIndex teaser />)
-    expect(screen.getByText(/^Fourteen shipped systems on one thesis:/)).toBeInTheDocument()
+    expect(screen.getByText(/^Fifteen shipped systems on one thesis:/)).toBeInTheDocument()
     expect(screen.getByText(/Three of them below\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Expand all' })).not.toBeInTheDocument()
   })
