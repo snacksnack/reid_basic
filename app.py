@@ -1554,6 +1554,19 @@ def chat():
         return jsonify({"error": "Failed to generate response"}), 500
 
 
+# RC1-824: point agents at /llms.txt (llmstxt.org discovery). The header goes on
+# HTML pages and on resume downloads, since some monitors fetch the PDF
+# endpoint directly and never load an HTML page.
+LLMS_TXT_LINK = '</llms.txt>; rel="describedby"; type="text/markdown"'
+
+
+@app.after_request
+def _add_llms_link_header(response: Response) -> Response:
+    if response.mimetype == "text/html" or request.path.startswith("/api/download/"):
+        response.headers.add("Link", LLMS_TXT_LINK)
+    return response
+
+
 VALID_FORMATS = {"pdf": "reidcollins.pdf", "docx": "reidcollins.docx"}
 # Conditional header values are client input; keep stored copies bounded.
 MAX_HEADER_LOG_CHARS = 200
