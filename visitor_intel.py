@@ -47,23 +47,53 @@ BOT_UA_SIGNATURES = (
 
 # RC1-826: agents. Checked BEFORE the crawler list, so "ChatGPT-User" or
 # "Perplexity-User" is never filed as a crawler by the generic "bot" or
-# "perplexity" match. Two kinds, both worth an alert:
-# - user-triggered AI fetchers: a person just asked an assistant about the
-#   site (ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, ...);
-# - company-named sourcing/talent monitors (BasisLabsTalentMonitor).
-# AGENT_UA_EXTRA (comma-separated, env) adds signatures without a deploy.
-AGENT_UA_SIGNATURES = (
+# "perplexity" match. RC1-832 splits them by kind:
+# - sourcing: company-named talent/recruiting monitors (BasisLabsTalentMonitor);
+# - assistant: user-triggered AI fetchers, a person just asked an assistant
+#   about the site (ChatGPT-User, Claude-User, Perplexity-User, ...);
+# - other: anything added through AGENT_UA_EXTRA.
+# Env lists (comma-separated) add signatures without a deploy:
+# SOURCING_UA_EXTRA for sourcing monitors, AGENT_UA_EXTRA for other agents.
+# A name in a user agent is self-reported, never verified.
+SOURCING_UA_SIGNATURES = (
+    "talentmonitor",
+    "talent monitor",
+    "sourcing",
+)
+ASSISTANT_UA_SIGNATURES = (
     "chatgpt-user",
     "claude-user",
     "perplexity-user",
     "mistralai-user",
     "meta-externalfetcher",
-    "talentmonitor",
-    "talent monitor",
-    "sourcing",
 )
+AGENT_UA_SIGNATURES = SOURCING_UA_SIGNATURES + ASSISTANT_UA_SIGNATURES
 # Generic "<Name>-User/<version>" product tokens used by AI fetchers.
 _AGENT_UA_PATTERN = re.compile(r"\b[a-z0-9.]+-user/")
+# Product tokens are parsed without a regex: a user agent is client input, and
+# a findall over "name/version" shapes backtracks quadratically on long
+# slash-free strings (CodeQL py/polynomial-redos). Split, then partition.
+_UA_SEPARATORS = re.compile(r"[\s;()]+")
+MAX_UA_PARSE_CHARS = 512
+
+
+def _product_tokens(user_agent: str) -> list[str]:
+    """"name/version" tokens in a user agent, in order. Linear time."""
+    tokens = []
+    for piece in _UA_SEPARATORS.split(user_agent[:MAX_UA_PARSE_CHARS]):
+        name, sep, version = piece.partition("/")
+        if sep and version and name[:1].isalpha():
+            tokens.append(piece.rstrip(",;"))
+    return tokens
+
+AGENT_KIND_SOURCING = "sourcing"
+AGENT_KIND_ASSISTANT = "assistant"
+AGENT_KIND_OTHER = "other"
+AGENT_KIND_LABELS = {
+    AGENT_KIND_SOURCING: "sourcing monitor",
+    AGENT_KIND_ASSISTANT: "AI assistant",
+    AGENT_KIND_OTHER: "agent",
+}
 
 VISITOR_HUMAN = "human"
 VISITOR_CRAWLER = "crawler"
@@ -100,13 +130,22 @@ MAX_LOOKUPS_PER_RUN = 40
 LOOKUP_PAUSE_SECONDS = 1.5
 
 
-def _agent_signatures() -> tuple[str, ...]:
-    extra = tuple(
-        s.strip().lower()
-        for s in os.environ.get("AGENT_UA_EXTRA", "").split(",")
-        if s.strip()
+def _env_signatures(name: str) -> tuple[str, ...]:
+    return tuple(
+        s.strip().lower() for s in os.environ.get(name, "").split(",") if s.strip()
     )
-    return AGENT_UA_SIGNATURES + extra
+
+
+def _sourcing_signatures() -> tuple[str, ...]:
+    return SOURCING_UA_SIGNATURES + _env_signatures("SOURCING_UA_EXTRA")
+
+
+def _agent_signatures() -> tuple[str, ...]:
+    return (
+        _sourcing_signatures()
+        + ASSISTANT_UA_SIGNATURES
+        + _env_signatures("AGENT_UA_EXTRA")
+    )
 
 
 def classify(user_agent: str | None) -> str:
@@ -131,6 +170,40 @@ def is_bot(user_agent: str | None) -> bool:
 
 def is_agent(user_agent: str | None) -> bool:
     return classify(user_agent) == VISITOR_AGENT
+
+
+def agent_kind(user_agent: str | None) -> str | None:
+    """RC1-832: sourcing, assistant, or other for an agent; None otherwise.
+    Sourcing wins: a talent monitor named "...-User/1.0" is still sourcing."""
+    if classify(user_agent) != VISITOR_AGENT:
+        return None
+    ua = (user_agent or "").lower()
+    if any(sig in ua for sig in _sourcing_signatures()):
+        return AGENT_KIND_SOURCING
+    if any(sig in ua for sig in ASSISTANT_UA_SIGNATURES) or _AGENT_UA_PATTERN.search(ua):
+        return AGENT_KIND_ASSISTANT
+    return AGENT_KIND_OTHER
+
+
+def agent_label(user_agent: str | None) -> str | None:
+    kind = agent_kind(user_agent)
+    return AGENT_KIND_LABELS[kind] if kind else None
+
+
+def agent_name(user_agent: str | None) -> str | None:
+    """RC1-832: the agent's self-reported product token ("ChatGPT-User/1.0"):
+    the token carrying an agent signature, else the first non-Mozilla one.
+    None for non-agents. Self-reported: any client can send any name."""
+    if classify(user_agent) != VISITOR_AGENT:
+        return None
+    tokens = _product_tokens(user_agent or "")
+    signatures = _agent_signatures()
+    for token in tokens:
+        low = token.lower()
+        if any(sig.replace(" ", "") in low for sig in signatures) or _AGENT_UA_PATTERN.search(low + " "):
+            return token[:120]
+    others = [t for t in tokens if not t.lower().startswith("mozilla/")]
+    return others[0][:120] if others else None
 
 
 def is_crawler_org(org: str | None) -> bool:

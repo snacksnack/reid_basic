@@ -65,17 +65,17 @@ class TestDownloadAlert:
         assert res.status_code == 200
         assert sent == {}
 
-    def test_sourcing_monitor_download_alerts_labeled_agent(self, client, sent):
+    def test_sourcing_monitor_download_alerts_labeled(self, client, sent):
         ua = "BasisLabsTalentMonitor/1.0 (public professional page change monitoring)"
         res = client.get("/api/download/pdf", headers={"User-Agent": ua})
         assert res.status_code == 200
-        assert sent["subject"].startswith("Resume download: PDF (agent)")
-        assert "PDF resume download (agent)" in sent["body"]
+        assert sent["subject"].startswith("Resume download: PDF (sourcing monitor)")
+        assert "PDF resume download (sourcing monitor)" in sent["body"]
 
     def test_ai_fetcher_download_alerts(self, client, sent):
         res = client.get("/api/download/pdf", headers={"User-Agent": "ChatGPT-User/1.0"})
         assert res.status_code == 200
-        assert "(agent)" in sent["subject"]
+        assert "(AI assistant)" in sent["subject"]
 
     def test_self_ip_does_not_alert(self, client, sent, monkeypatch):
         monkeypatch.setenv("SELF_IPS", "127.0.0.1")
@@ -152,7 +152,7 @@ class TestDownloadConditionalLogging:
         sent, rows = env
         res = client.get("/api/download/pdf", headers={"User-Agent": self.HUMAN_UA})
         assert res.status_code == 200
-        assert rows[-1][5:] == ["GET", None, None, 200]
+        assert rows[-1][5:] == ["GET", None, None, 200, None, None]
         assert len(sent) == 1
 
     def test_matching_etag_logs_304_without_alert(self, client, env):
@@ -216,7 +216,7 @@ class TestServerPageLogging:
     def test_crawler_page_request_logged(self, monkeypatch):
         rows = self._log(monkeypatch, "work", None, "ClaudeBot/1.0")
         assert rows == [
-            ["/work", "127.0.0.1", "ClaudeBot/1.0", "", None, "server", "crawler", "GET", 200, None, None]
+            ["/work", "127.0.0.1", "ClaudeBot/1.0", "", None, "server", "crawler", "GET", 200, None, None, None, None]
         ]
 
     def test_agent_page_request_logged(self, monkeypatch):
@@ -289,7 +289,7 @@ class TestPageview:
         )
         client.post("/api/pageview", json={"path": "/work"}, headers={"User-Agent": "Mozilla/5.0 (Macintosh) Chrome/130.0"})
         params = [p for q, p in executed if "page_views" in q][0]
-        assert params[5:] == ["beacon", "human"]
+        assert params[5:] == ["beacon", "human", None, None]
 
     def test_returns_204(self, client):
         res = client.post(
@@ -1667,3 +1667,26 @@ class TestAgentSurfaceRouting:
                 "docs/reidcollins.txt", "docs/reidcollins.txt", app_module.Response("")
             )
         assert executed[0][0] == "/docs/reidcollins.txt"
+
+
+
+class TestAgentKindLogging:
+    """RC1-832: agent kind and self-reported name on event rows."""
+
+    BASIS = "BasisLabsTalentMonitor/1.0 (public professional page change monitoring)"
+
+    def test_download_row_records_kind_and_name(self, client, monkeypatch):
+        rows = []
+        monkeypatch.setattr(
+            app_module, "_db_execute", lambda q, p=None: rows.append(p) if "download_logs" in q else None
+        )
+        monkeypatch.setattr(app_module, "_send_download_alert", lambda *a, **k: None)
+        client.get("/api/download/pdf", headers={"User-Agent": self.BASIS})
+        assert rows[-1][9:] == ["sourcing", "BasisLabsTalentMonitor/1.0"]
+
+    def test_server_page_row_records_assistant(self, monkeypatch):
+        rows = TestServerPageLogging._log(
+            None, monkeypatch, "work", None,
+            "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot",
+        )
+        assert rows[0][11:] == ["assistant", "ChatGPT-User/1.0"]

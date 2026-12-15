@@ -1,5 +1,7 @@
 """RC1-684: bot/human classification, device detection, enrichment cache."""
 
+import time
+
 import visitor_intel as vi
 
 META_UA = "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
@@ -70,6 +72,54 @@ class TestClassify:
     def test_extra_signatures_from_env(self, monkeypatch):
         monkeypatch.setenv("AGENT_UA_EXTRA", "AcmeRecruitWatch, other")
         assert vi.classify("AcmeRecruitWatch/0.1") == vi.VISITOR_AGENT
+
+
+class TestAgentKind:
+    """RC1-832: sourcing vs assistant vs other, plus the product token."""
+
+    def test_kinds(self):
+        assert vi.agent_kind(BASIS_UA) == vi.AGENT_KIND_SOURCING
+        assert vi.agent_kind(CHATGPT_USER_UA) == vi.AGENT_KIND_ASSISTANT
+        assert vi.agent_kind("Claude-User/1.0") == vi.AGENT_KIND_ASSISTANT
+        assert vi.agent_kind("NewVendor-User/2.3") == vi.AGENT_KIND_ASSISTANT
+
+    def test_non_agents_have_no_kind_or_name(self):
+        for ua in (CHROME_UA, "GPTBot/1.0", ""):
+            assert vi.agent_kind(ua) is None
+            assert vi.agent_name(ua) is None
+
+    def test_sourcing_wins_over_user_token(self):
+        assert vi.agent_kind("AcmeTalentMonitor-User/1.0") == vi.AGENT_KIND_SOURCING
+
+    def test_extra_env_lists(self, monkeypatch):
+        monkeypatch.setenv("SOURCING_UA_EXTRA", "RecruitWatch")
+        monkeypatch.setenv("AGENT_UA_EXTRA", "SomeFetcher")
+        assert vi.agent_kind("RecruitWatch/0.1") == vi.AGENT_KIND_SOURCING
+        assert vi.agent_kind("SomeFetcher/2.0") == vi.AGENT_KIND_OTHER
+
+    def test_names(self):
+        assert vi.agent_name(BASIS_UA) == "BasisLabsTalentMonitor/1.0"
+        assert vi.agent_name(CHATGPT_USER_UA) == "ChatGPT-User/1.0"
+        assert vi.agent_name("Mozilla/5.0 (compatible; Perplexity-User/1.0; +https://perplexity.ai)") == "Perplexity-User/1.0"
+
+    def test_name_parse_is_linear_on_hostile_input(self):
+        # CodeQL py/polynomial-redos: long slash-free input must stay fast.
+        hostile = "TalentMonitor " + "A" * 200_000
+        start = time.perf_counter()
+        vi.agent_name(hostile)
+        assert time.perf_counter() - start < 0.5
+
+    def test_product_tokens(self):
+        assert vi._product_tokens("Mozilla/5.0 (compatible; Claude-User/1.0; +https://x)") == [
+            "Mozilla/5.0",
+            "Claude-User/1.0",
+        ]
+        assert vi._product_tokens("no tokens here") == []
+
+    def test_labels(self):
+        assert vi.agent_label(BASIS_UA) == "sourcing monitor"
+        assert vi.agent_label(CHATGPT_USER_UA) == "AI assistant"
+        assert vi.agent_label(CHROME_UA) is None
 
 
 class TestIsCrawlerOrg:

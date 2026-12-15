@@ -250,9 +250,11 @@ def _send_download_alert(
     where = _cached_ip_location(ip)
     src = src or _referrer_src_tag(referrer)
     # RC1-826: agents (AI fetchers, sourcing monitors) alert, labeled.
-    is_agent = visitor_intel.is_agent(user_agent)
+    # RC1-832: label by kind: sourcing monitor, AI assistant, or agent.
+    label = visitor_intel.agent_label(user_agent)
+    tag = f" ({label})" if label else ""
     lines = [
-        f"{fmt.upper()} resume download" + (" (agent)" if is_agent else ""),
+        f"{fmt.upper()} resume download{tag}",
         "",
         f"IP: {ip}" + (f" - {where}" if where else ""),
     ]
@@ -262,8 +264,7 @@ def _send_download_alert(
     lines.append(f"User agent: {user_agent or 'none'}")
     try:
         send_notification_email(
-            subject=f"Resume download: {fmt.upper()}"
-            + (" (agent)" if is_agent else "")
+            subject=f"Resume download: {fmt.upper()}{tag}"
             + (f" - {where}" if where else ""),
             body="\n".join(lines),
             from_name="Resume Site",
@@ -352,6 +353,12 @@ def _init_db():
                 # while serving); NULL = beacon rows from before this column.
                 "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS source TEXT, "
                 "ADD COLUMN IF NOT EXISTS visitor_class TEXT",
+                # RC1-832: agent kind (sourcing / assistant / other) and the
+                # self-reported product token, on both event tables.
+                "ALTER TABLE download_logs ADD COLUMN IF NOT EXISTS agent_kind TEXT, "
+                "ADD COLUMN IF NOT EXISTS agent_name TEXT",
+                "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS agent_kind TEXT, "
+                "ADD COLUMN IF NOT EXISTS agent_name TEXT",
                 # RC1-831: how a server-logged page was fetched, so change
                 # monitors polling pages are visible like download checks.
                 "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS method TEXT, "
@@ -1256,7 +1263,8 @@ def pageview():
     user_agent = request.headers.get("User-Agent", "")
     _db_execute(
         "INSERT INTO page_views (path, ip_address, user_agent, referrer, src, "
-        "source, visitor_class) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        "source, visitor_class, agent_kind, agent_name) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         [
             data.get("path", "/"),
             ip,
@@ -1265,6 +1273,8 @@ def pageview():
             src,
             "beacon",
             visitor_intel.classify(user_agent),
+            visitor_intel.agent_kind(user_agent),
+            visitor_intel.agent_name(user_agent),
         ],
     )
     return "", 204
@@ -1815,8 +1825,8 @@ def download(fmt):
     # conditional request that matches the file's ETag gets a 304).
     _db_execute(
         "INSERT INTO download_logs (format, ip_address, user_agent, referrer, src, "
-        "method, if_none_match, if_modified_since, status) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "method, if_none_match, if_modified_since, status, agent_kind, agent_name) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         [
             fmt,
             ip,
@@ -1827,6 +1837,8 @@ def download(fmt):
             (request.headers.get("If-None-Match") or "")[:MAX_HEADER_LOG_CHARS] or None,
             (request.headers.get("If-Modified-Since") or "")[:MAX_HEADER_LOG_CHARS] or None,
             response.status_code,
+            visitor_intel.agent_kind(user_agent),
+            visitor_intel.agent_name(user_agent),
         ],
     )
 
@@ -2027,8 +2039,9 @@ def _log_server_page_view(path: str, response: Response) -> None:
     referrer = request.headers.get("Referer", "")
     _db_execute(
         "INSERT INTO page_views (path, ip_address, user_agent, referrer, src, "
-        "source, visitor_class, method, status, if_none_match, if_modified_since) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "source, visitor_class, method, status, if_none_match, if_modified_since, "
+        "agent_kind, agent_name) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         [
             path,
             request.remote_addr or "unknown",
@@ -2041,6 +2054,8 @@ def _log_server_page_view(path: str, response: Response) -> None:
             response.status_code,
             (request.headers.get("If-None-Match") or "")[:MAX_HEADER_LOG_CHARS] or None,
             (request.headers.get("If-Modified-Since") or "")[:MAX_HEADER_LOG_CHARS] or None,
+            visitor_intel.agent_kind(user_agent),
+            visitor_intel.agent_name(user_agent),
         ],
     )
 

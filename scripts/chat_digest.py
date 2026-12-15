@@ -60,6 +60,13 @@ def _time(dt: datetime) -> str:
     return dt.strftime("%I:%M:%S %p")
 
 
+# RC1-832: AGENTS section subgroups, in order.
+AGENT_GROUPS = (
+    (vi.AGENT_KIND_SOURCING, "Sourcing monitors (self-reported names)"),
+    (vi.AGENT_KIND_ASSISTANT, "AI assistants fetching for a person"),
+    (vi.AGENT_KIND_OTHER, "Other agents"),
+)
+
 # The checks section lists at most this many lines; the rest are counted.
 MAX_CHECK_LINES = 40
 
@@ -254,19 +261,27 @@ def build_digest(
 
     if agents:
         agent_hits = len(agent_view_rows) + len(agent_download_rows)
-        text += f"AGENTS ({len(agents)} IPs, {agent_hits} hits: AI fetchers and sourcing monitors)\n"
+        text += f"AGENTS ({len(agents)} IPs, {agent_hits} hits)\n"
         text += RULE + "\n"
-        for ip in sorted(agents):
-            v = agents[ip]
-            ua = (v["ua"] or "no user agent")[:90]
-            text += f"* {ip} - {v['where']} - {ua}\n"
-            events = [(r["created_at"], r["path"] or "/") for r in v["views"]]
-            events += [
-                (r["created_at"], f"{r['format'].upper()} download") for r in v["downloads"]
-            ]
-            for when, what in sorted(events):
-                text += f"    {_time(when)}  {what}\n"
-            text += "\n"
+        # RC1-832: grouped by kind, judged by the IP's first user agent.
+        # Names are self-reported by the user agent, never verified.
+        for kind, heading in AGENT_GROUPS:
+            ips = sorted(ip for ip, v in agents.items() if (vi.agent_kind(v["ua"]) or vi.AGENT_KIND_OTHER) == kind)
+            if not ips:
+                continue
+            text += f"  {heading} ({len(ips)})\n"
+            for ip in ips:
+                v = agents[ip]
+                name = vi.agent_name(v["ua"]) or "unnamed"
+                ua = (v["ua"] or "no user agent")[:90]
+                text += f"* {name} - {ip} - {v['where']} - {ua}\n"
+                events = [(r["created_at"], r["path"] or "/") for r in v["views"]]
+                events += [
+                    (r["created_at"], f"{r['format'].upper()} download") for r in v["downloads"]
+                ]
+                for when, what in sorted(events):
+                    text += f"    {_time(when)}  {what}\n"
+                text += "\n"
 
     check_rows = [r for r in (check_rows or []) if r["ip_address"] not in self_ips]
     if check_rows:
