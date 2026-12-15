@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from scripts.chat_digest import build_digest
+from scripts.chat_digest import MAX_CHECK_LINES, build_digest
 
 META_UA = "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
 CHROME_UA = (
@@ -368,3 +368,42 @@ class TestAgentsSection:
     def test_no_agents_section_without_agents(self):
         _, text = build_digest([view(HUMAN_IP, "/", t(9, 0))], [], [], [], ENRICHMENT, {}, TODAY)
         assert "AGENTS (" not in text
+
+
+class TestMonitoringChecks:
+    """RC1-831: HEAD and 304 checks get their own section, out of the counts."""
+
+    BASIS = "BasisLabsTalentMonitor/1.0 (public professional page change monitoring)"
+
+    def _check(self, kind, resource, method, status, when, validator=None, ip="158.106.197.62"):
+        return {
+            "kind": kind, "resource": resource, "ip_address": ip, "user_agent": self.BASIS,
+            "method": method, "status": status, "if_none_match": validator,
+            "if_modified_since": None, "created_at": when,
+        }
+
+    def test_checks_listed_and_counts_unchanged(self):
+        checks = [
+            self._check("download", "pdf", "GET", 304, t(9, 0), validator='"1797-75009"'),
+            self._check("page", "/work.md", "HEAD", 200, t(9, 5)),
+        ]
+        subject, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY, check_rows=checks)
+        section = text.split("MONITORING CHECKS (2")[1]
+        assert "PDF - GET 304 (validator \"1797-75009\")" in section
+        assert "/work.md - HEAD 200" in section
+        assert "agent - BasisLabsTalentMonitor" in section
+        assert "0 views, 0 downloads" in subject
+        assert "(+2 monitor checks)" in subject
+
+    def test_self_ip_checks_excluded(self):
+        checks = [self._check("download", "pdf", "HEAD", 200, t(9, 0), ip="1.2.3.4")]
+        subject, text = build_digest(
+            [], [], [], [], ENRICHMENT, {}, TODAY, self_ips=frozenset({"1.2.3.4"}), check_rows=checks
+        )
+        assert "MONITORING CHECKS" not in text
+        assert "monitor checks" not in subject
+
+    def test_long_list_is_truncated(self):
+        checks = [self._check("page", "/", "HEAD", 200, t(9, 0)) for _ in range(MAX_CHECK_LINES + 3)]
+        _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY, check_rows=checks)
+        assert "... 3 more" in text

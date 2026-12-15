@@ -352,6 +352,12 @@ def _init_db():
                 # while serving); NULL = beacon rows from before this column.
                 "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS source TEXT, "
                 "ADD COLUMN IF NOT EXISTS visitor_class TEXT",
+                # RC1-831: how a server-logged page was fetched, so change
+                # monitors polling pages are visible like download checks.
+                "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS method TEXT, "
+                "ADD COLUMN IF NOT EXISTS status INT, "
+                "ADD COLUMN IF NOT EXISTS if_none_match TEXT, "
+                "ADD COLUMN IF NOT EXISTS if_modified_since TEXT",
                 # RC1-688: downloads carry the visit's tag first-class
                 "ALTER TABLE download_logs ADD COLUMN IF NOT EXISTS src TEXT",
                 # RC1-823: how a client fetched the file. Conditional headers and
@@ -2010,16 +2016,19 @@ def _is_machine_path(path: str) -> bool:
 
 # RC1-827: files only agents read. No JS beacon runs on them, so every client
 # is logged server-side (RC1-823 started this for llms.txt).
-SERVER_LOGGED_FILES = ("llms.txt", "llms-full.txt")
+# RC1-831: robots.txt and sitemap.xml too: crawlers and monitors read them.
+SERVER_LOGGED_FILES = ("llms.txt", "llms-full.txt", "robots.txt", "sitemap.xml")
 
 
-def _log_server_page_view(path: str) -> None:
-    """Write a page_views row while serving the request (source='server')."""
+def _log_server_page_view(path: str, response: Response) -> None:
+    """Write a page_views row while serving the request (source='server'),
+    with the method, status, and conditional headers (RC1-831)."""
     user_agent = request.headers.get("User-Agent", "")
     referrer = request.headers.get("Referer", "")
     _db_execute(
         "INSERT INTO page_views (path, ip_address, user_agent, referrer, src, "
-        "source, visitor_class) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        "source, visitor_class, method, status, if_none_match, if_modified_since) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         [
             path,
             request.remote_addr or "unknown",
@@ -2028,11 +2037,15 @@ def _log_server_page_view(path: str) -> None:
             (request.args.get("src") or "").strip()[:120] or _referrer_src_tag(referrer) or None,
             "server",
             visitor_intel.classify(user_agent),
+            request.method,
+            response.status_code,
+            (request.headers.get("If-None-Match") or "")[:MAX_HEADER_LOG_CHARS] or None,
+            (request.headers.get("If-Modified-Since") or "")[:MAX_HEADER_LOG_CHARS] or None,
         ],
     )
 
 
-def _log_spa_request(path: str, asset: str | None) -> None:
+def _log_spa_request(path: str, asset: str | None, response: Response) -> None:
     """RC1-827: decide whether serving `path` writes a server-side row.
 
     - llms.txt, llms-full.txt and .md page copies: every client (no beacon).
@@ -2043,10 +2056,10 @@ def _log_spa_request(path: str, asset: str | None) -> None:
     """
     if asset is not None:
         if asset in SERVER_LOGGED_FILES or asset.endswith(".md") or asset.startswith("docs/"):
-            _log_server_page_view("/" + asset)
+            _log_server_page_view("/" + asset, response)
         return
     if visitor_intel.classify(request.headers.get("User-Agent", "")) != visitor_intel.VISITOR_HUMAN:
-        _log_server_page_view("/" + path.strip("/"))
+        _log_server_page_view("/" + path.strip("/"), response)
 
 
 def _spa_response(path: str) -> Response:
@@ -2057,15 +2070,18 @@ def _spa_response(path: str) -> Response:
         return download(tracked)
     dist = str(BASE_DIR / "dist")
     asset = _static_asset(dist, path)
-    _log_spa_request(path, asset)
     if asset:
-        return send_from_directory(dist, asset)
-    if _is_machine_path(path):
-        return Response("Not found\n", status=404, mimetype="text/plain")
-    # Deep link into the SPA: serve the shell with a route-specific social
-    # card so scrapers get the right preview (RC1-512).
-    shell = (BASE_DIR / "dist" / "index.html").read_text(encoding="utf-8")
-    return Response(_inject_route_meta(shell, path), mimetype="text/html")
+        response = send_from_directory(dist, asset)
+    elif _is_machine_path(path):
+        response = Response("Not found\n", status=404, mimetype="text/plain")
+    else:
+        # Deep link into the SPA: serve the shell with a route-specific social
+        # card so scrapers get the right preview (RC1-512).
+        shell = (BASE_DIR / "dist" / "index.html").read_text(encoding="utf-8")
+        response = Response(_inject_route_meta(shell, path), mimetype="text/html")
+    # Logged after the response exists so the row records its status (RC1-831).
+    _log_spa_request(path, asset, response)
+    return response
 
 
 if IS_PRODUCTION:
