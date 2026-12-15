@@ -358,7 +358,7 @@ class TestAgentsSection:
         views.append({**views[0], "ip_address": "158.106.197.62", "user_agent": "ChatGPT-User/1.0", "created_at": t(9, 2)})
         downloads = [download("158.106.197.62", "pdf", t(9, 3), ua=self.BASIS)]
         subject, text = build_digest(views, downloads, [], [], ENRICHMENT, {}, TODAY)
-        agents = text.split("AGENTS (1 IPs, 2 hits")[1]
+        agents = text.split("AGENTS (1 IPs, 2 hits)")[1]
         assert "PDF download" in agents
         assert "ChatGPT-User" in agents  # first UA seen for the IP
         assert "1 view, 0 downloads" in subject
@@ -407,3 +407,21 @@ class TestMonitoringChecks:
         checks = [self._check("page", "/", "HEAD", 200, t(9, 0)) for _ in range(MAX_CHECK_LINES + 3)]
         _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY, check_rows=checks)
         assert "... 3 more" in text
+
+
+class TestAgentGroups:
+    """RC1-832: AGENTS section grouped by kind."""
+
+    def test_mixed_agents_grouped(self):
+        basis = "BasisLabsTalentMonitor/1.0 (public professional page change monitoring)"
+        views = [
+            view("158.106.197.62", "/", t(9, 0), ua=basis),
+            view("20.30.40.50", "/work", t(9, 1), ua="ChatGPT-User/1.0"),
+        ]
+        _, text = build_digest(views, [], [], [], ENRICHMENT, {}, TODAY)
+        section = text.split("AGENTS (2 IPs, 2 hits)")[1]
+        sourcing, rest = section.split("AI assistants fetching for a person (1)")
+        assert "Sourcing monitors (self-reported names) (1)" in sourcing
+        assert "* BasisLabsTalentMonitor/1.0 - 158.106.197.62" in sourcing
+        assert "* ChatGPT-User/1.0 - 20.30.40.50" in rest
+        assert "Other agents" not in text
