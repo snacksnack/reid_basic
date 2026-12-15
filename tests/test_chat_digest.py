@@ -346,3 +346,25 @@ class TestAskSection:
     def test_no_section_without_rows(self):
         _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY)
         assert "AGENT ASK API" not in text
+
+
+class TestAgentsSection:
+    """RC1-826: agents get their own section, out of humans and bots."""
+
+    BASIS = "BasisLabsTalentMonitor/1.0 (public professional page change monitoring)"
+
+    def test_agent_download_and_view_render_in_agents(self):
+        views = [view(HUMAN_IP, "/", t(9, 0))]
+        views.append({**views[0], "ip_address": "158.106.197.62", "user_agent": "ChatGPT-User/1.0", "created_at": t(9, 2)})
+        downloads = [download("158.106.197.62", "pdf", t(9, 3), ua=self.BASIS)]
+        subject, text = build_digest(views, downloads, [], [], ENRICHMENT, {}, TODAY)
+        agents = text.split("AGENTS (1 IPs, 2 hits")[1]
+        assert "PDF download" in agents
+        assert "ChatGPT-User" in agents  # first UA seen for the IP
+        assert "1 view, 0 downloads" in subject
+        assert "(+2 agent hits)" in subject
+        assert "BOT TRAFFIC" not in text
+
+    def test_no_agents_section_without_agents(self):
+        _, text = build_digest([view(HUMAN_IP, "/", t(9, 0))], [], [], [], ENRICHMENT, {}, TODAY)
+        assert "AGENTS (" not in text

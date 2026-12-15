@@ -248,8 +248,10 @@ def _send_download_alert(
         return
     where = _cached_ip_location(ip)
     src = src or _referrer_src_tag(referrer)
+    # RC1-826: agents (AI fetchers, sourcing monitors) alert, labeled.
+    is_agent = visitor_intel.is_agent(user_agent)
     lines = [
-        f"{fmt.upper()} resume download",
+        f"{fmt.upper()} resume download" + (" (agent)" if is_agent else ""),
         "",
         f"IP: {ip}" + (f" - {where}" if where else ""),
     ]
@@ -259,7 +261,9 @@ def _send_download_alert(
     lines.append(f"User agent: {user_agent or 'none'}")
     try:
         send_notification_email(
-            subject=f"Resume download: {fmt.upper()}" + (f" - {where}" if where else ""),
+            subject=f"Resume download: {fmt.upper()}"
+            + (" (agent)" if is_agent else "")
+            + (f" - {where}" if where else ""),
             body="\n".join(lines),
             from_name="Resume Site",
         )

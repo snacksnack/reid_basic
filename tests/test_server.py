@@ -64,6 +64,18 @@ class TestDownloadAlert:
         assert res.status_code == 200
         assert sent == {}
 
+    def test_sourcing_monitor_download_alerts_labeled_agent(self, client, sent):
+        ua = "BasisLabsTalentMonitor/1.0 (public professional page change monitoring)"
+        res = client.get("/api/download/pdf", headers={"User-Agent": ua})
+        assert res.status_code == 200
+        assert sent["subject"].startswith("Resume download: PDF (agent)")
+        assert "PDF resume download (agent)" in sent["body"]
+
+    def test_ai_fetcher_download_alerts(self, client, sent):
+        res = client.get("/api/download/pdf", headers={"User-Agent": "ChatGPT-User/1.0"})
+        assert res.status_code == 200
+        assert "(agent)" in sent["subject"]
+
     def test_self_ip_does_not_alert(self, client, sent, monkeypatch):
         monkeypatch.setenv("SELF_IPS", "127.0.0.1")
         res = client.get("/api/download/pdf", headers={"User-Agent": self.HUMAN_UA})
