@@ -1607,6 +1607,7 @@ ASK_MAX_QUESTION_CHARS = 500
 ASK_MAX_GET_ROLE_CHARS = 1000
 ASK_MAX_TOKENS = 400
 ASK_DAILY_CAP = int(os.environ.get("ASK_DAILY_CAP", "200"))
+ASK_RATE_LIMIT = "10 per hour"  # per IP; also stated in /openapi.json
 ASK_SOURCE_LINE = (
     "Source: https://www.hihelloreid.com/ (Reid Collins's resume site; "
     "the in-browser chat there can go deeper)."
@@ -1704,7 +1705,7 @@ def _ask_fit_card(role_text: str) -> str | None:
 
 @app.route("/api/ask", methods=["GET", "POST"])
 # HEAD (answered by the GET view) is exempt: it never calls the model.
-@limiter.limit("10 per hour", methods=["GET", "POST"])
+@limiter.limit(ASK_RATE_LIMIT, methods=["GET", "POST"])
 def ask():
     method = request.method
     if method == "POST":
@@ -1778,6 +1779,115 @@ def ask():
     )
 
 
+# ---------------------------------------------------------------------------
+# OpenAPI description of /api/ask (RC1-833)
+# ---------------------------------------------------------------------------
+#
+# Built from the same constants ask() enforces, so the published limits can't
+# drift from the real ones. tests/test_openapi.py validates it against the
+# OpenAPI 3.1 schema.
+
+OPENAPI_LINK = '</openapi.json>; rel="service-desc"; type="application/openapi+json"'
+
+
+def _openapi_spec() -> dict:
+    text_answer = {
+        "description": (
+            "Plain-text answer grounded in the resume, ending with a source "
+            "link. For role, a fit card: matches, transferable areas, gaps, summary."
+        ),
+        "content": {"text/plain": {"schema": {"type": "string"}}},
+    }
+    error = {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    errors = {
+        "400": {"description": "Missing, empty, or oversized input.", **error},
+        "429": {
+            "description": (
+                f"Rate limited: {ASK_RATE_LIMIT} per IP, or the daily total cap "
+                f"of {ASK_DAILY_CAP} answers in a rolling 24 hours was reached."
+            ),
+            **error,
+        },
+        "502": {"description": "The model call failed.", **error},
+        "503": {"description": "Temporarily unavailable or not configured.", **error},
+    }
+    q_schema = {"type": "string", "minLength": 1, "maxLength": ASK_MAX_QUESTION_CHARS}
+    return {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "Reid Collins resume Ask API",
+            "version": "1.0.0",
+            "summary": "Ask questions about Reid Collins's experience, or get a role-fit card.",
+            "description": (
+                "Read-only and stateless: no authentication, no conversation "
+                "memory, no tools (it cannot send messages or book meetings). "
+                "Answers come from Reid's resume text. If both q and role are "
+                "sent, role wins. Site guide: " + SITE_ORIGIN + "/llms.txt"
+            ),
+            "contact": {"name": "Reid Collins", "url": SITE_ORIGIN},
+        },
+        "servers": [{"url": SITE_ORIGIN}],
+        "security": [],
+        "paths": {
+            "/api/ask": {
+                "get": {
+                    "operationId": "askGet",
+                    "summary": "Ask a question, or send a short job description.",
+                    "parameters": [
+                        {"name": "q", "in": "query", "description": "A question about Reid.", "schema": q_schema},
+                        {
+                            "name": "role",
+                            "in": "query",
+                            "description": "A short job description. Use POST for longer ones.",
+                            "schema": {"type": "string", "minLength": 1, "maxLength": ASK_MAX_GET_ROLE_CHARS},
+                        },
+                    ],
+                    "responses": {"200": text_answer, **errors},
+                },
+                "post": {
+                    "operationId": "askPost",
+                    "summary": "Ask a question, or send a job description up to the full limit.",
+                    "requestBody": {
+                        "required": True,
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AskRequest"}}},
+                    },
+                    "responses": {"200": text_answer, **errors},
+                },
+                "head": {
+                    "operationId": "askHead",
+                    "summary": "Header check. Never calls the model, never counts toward limits.",
+                    "responses": {"200": {"description": "Headers only."}},
+                },
+            }
+        },
+        "components": {
+            "schemas": {
+                "AskRequest": {
+                    "type": "object",
+                    "properties": {
+                        "q": q_schema,
+                        "role": {"type": "string", "minLength": 1, "maxLength": MATCH_MAX_CHARS},
+                    },
+                    "anyOf": [{"required": ["q"]}, {"required": ["role"]}],
+                },
+                "Error": {
+                    "type": "object",
+                    "required": ["error"],
+                    "properties": {"error": {"type": "string"}},
+                },
+            }
+        },
+    }
+
+
+@app.get("/openapi.json")
+def openapi_json():
+    response = jsonify(_openapi_spec())
+    # Agents are the only readers; log every client like llms.txt (RC1-827).
+    _log_server_page_view("/openapi.json", response)
+    return response
+
+
 # RC1-824: point agents at /llms.txt (llmstxt.org discovery). The header goes on
 # HTML pages and on resume downloads, since some monitors fetch the PDF
 # endpoint directly and never load an HTML page.
@@ -1788,6 +1898,8 @@ LLMS_TXT_LINK = '</llms.txt>; rel="describedby"; type="text/markdown"'
 def _add_llms_link_header(response: Response) -> Response:
     if response.mimetype == "text/html" or request.path.startswith(("/api/download/", "/docs/")):
         response.headers.add("Link", LLMS_TXT_LINK)
+    if request.path == "/api/ask":
+        response.headers.add("Link", OPENAPI_LINK)
     if response.mimetype == "text/html":
         md_path = _markdown_path_for(request.path)
         if md_path:

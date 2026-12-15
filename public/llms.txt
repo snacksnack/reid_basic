@@ -47,6 +47,7 @@ Agents can ask the same questions over plain HTTP. Answers are plain text, groun
 - Role fit (POST): send JSON {"role": "<job description>"} to https://www.hihelloreid.com/api/ask with Content-Type: application/json. Returns matches, transferable areas, and real gaps. Short descriptions also work by GET with ?role=.
 - If both q and role are sent, role wins and a fit card comes back.
 - Limits: q up to 500 characters; role up to 8000 by POST, 1000 by GET; 10 requests per hour per IP and a daily total cap (HTTP 429 when reached). Errors return JSON {"error": "..."}. HEAD requests are free and never generate an answer.
+- OpenAPI description: https://www.hihelloreid.com/openapi.json
 - Read-only: the API cannot send messages or book meetings. To reach Reid, use the contact details below.
 
 ## Contact

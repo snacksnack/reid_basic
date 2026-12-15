@@ -275,9 +275,9 @@ class TestServerPageCheckLogging:
     def test_machine_404_logs_status(self, monkeypatch):
         rows = []
         monkeypatch.setattr(app_module, "_db_execute", lambda q, p=None: rows.append(p))
-        with app_module.app.test_request_context("/openapi.json", headers={"User-Agent": "GPTBot/1.0"}):
-            app_module._spa_response("openapi.json")
-        assert rows[0][0] == "/openapi.json"
+        with app_module.app.test_request_context("/missing.json", headers={"User-Agent": "GPTBot/1.0"}):
+            app_module._spa_response("missing.json")
+        assert rows[0][0] == "/missing.json"
         assert rows[0][8] == 404
 
 
@@ -1634,8 +1634,8 @@ class TestAgentSurfaceRouting:
 
     def test_unknown_machine_path_is_404(self, monkeypatch):
         monkeypatch.setattr(app_module, "_db_execute", lambda q, p=None: None)
-        with app_module.app.test_request_context("/openapi.json"):
-            res = app_module._spa_response("openapi.json")
+        with app_module.app.test_request_context("/missing.json"):
+            res = app_module._spa_response("missing.json")
         assert res.status_code == 404
 
     def test_docs_pdf_goes_through_tracked_download(self, monkeypatch):
