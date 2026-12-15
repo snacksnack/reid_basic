@@ -193,23 +193,61 @@ class TestDownloadConditionalLogging:
         assert len(rows[-1][6]) == app_module.MAX_HEADER_LOG_CHARS
 
 
-class TestLlmsTxtLogging:
-    def test_request_is_logged_as_page_view(self, monkeypatch):
+class TestServerPageLogging:
+    """RC1-827 (and RC1-823 for llms.txt): server-side page_views rows."""
+
+    CHROME = TestDownloadAlert.HUMAN_UA
+
+    def _log(self, monkeypatch, path, asset, ua):
         executed = []
         monkeypatch.setattr(
             app_module, "_db_execute", lambda q, p=None: executed.append((q, p))
         )
         with app_module.app.test_request_context(
-            "/llms.txt", headers={"User-Agent": "ClaudeBot/1.0"}
+            "/" + path, headers={"User-Agent": ua}, environ_base={"REMOTE_ADDR": "127.0.0.1"}
         ):
-            app_module._log_llms_txt_request()
-        query, params = executed[0]
-        assert "page_views" in query
-        assert params[0] == "/llms.txt"
-        assert params[2] == "ClaudeBot/1.0"
+            app_module._log_spa_request(path, asset)
+        return [p for q, p in executed if "page_views" in q]
+
+    def test_crawler_page_request_logged(self, monkeypatch):
+        rows = self._log(monkeypatch, "work", None, "ClaudeBot/1.0")
+        assert rows == [["/work", "127.0.0.1", "ClaudeBot/1.0", "", None, "server", "crawler"]]
+
+    def test_agent_page_request_logged(self, monkeypatch):
+        rows = self._log(monkeypatch, "projects/launch-planner/", None, "ChatGPT-User/1.0")
+        assert rows[0][0] == "/projects/launch-planner"
+        assert rows[0][6] == "agent"
+
+    def test_root_is_logged_as_slash(self, monkeypatch):
+        assert self._log(monkeypatch, "", None, "GPTBot/1.0")[0][0] == "/"
+
+    def test_human_browser_page_not_logged(self, monkeypatch):
+        assert self._log(monkeypatch, "work", None, self.CHROME) == []
+
+    def test_static_asset_never_logged(self, monkeypatch):
+        assert self._log(monkeypatch, "assets/index-abc.js", "assets/index-abc.js", "ClaudeBot/1.0") == []
+
+    def test_llms_txt_logged_for_every_client(self, monkeypatch):
+        rows = self._log(monkeypatch, "llms.txt", "llms.txt", self.CHROME)
+        assert rows[0][0] == "/llms.txt"
+        assert rows[0][5:] == ["server", "human"]
+
+    def test_markdown_copy_logged(self, monkeypatch):
+        rows = self._log(monkeypatch, "work.md", "work.md", "Claude-User/1.0")
+        assert rows[0][0] == "/work.md"
+        assert rows[0][6] == "agent"
 
 
 class TestPageview:
+    def test_beacon_row_marked_beacon_with_class(self, client, monkeypatch):
+        executed = []
+        monkeypatch.setattr(
+            app_module, "_db_execute", lambda q, p=None: executed.append((q, p))
+        )
+        client.post("/api/pageview", json={"path": "/work"}, headers={"User-Agent": "Mozilla/5.0 (Macintosh) Chrome/130.0"})
+        params = [p for q, p in executed if "page_views" in q][0]
+        assert params[5:] == ["beacon", "human"]
+
     def test_returns_204(self, client):
         res = client.post(
             "/api/pageview",

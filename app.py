@@ -346,6 +346,11 @@ def _init_db():
                 "ALTER TABLE chat_logs ADD COLUMN IF NOT EXISTS raw_message JSONB",
                 # RC1-684: ?src= tag on tracked links (hihelloreid.com/?src=<company>)
                 "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS src TEXT",
+                # RC1-827: server-side rows for clients the JS beacon never sees.
+                # source: 'beacon' (frontend /api/pageview) or 'server' (logged
+                # while serving); NULL = beacon rows from before this column.
+                "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS source TEXT, "
+                "ADD COLUMN IF NOT EXISTS visitor_class TEXT",
                 # RC1-688: downloads carry the visit's tag first-class
                 "ALTER TABLE download_logs ADD COLUMN IF NOT EXISTS src TEXT",
                 # RC1-823: how a client fetched the file. Conditional headers and
@@ -1239,15 +1244,18 @@ def pageview():
     data = request.get_json(silent=True) or {}
     ip = request.remote_addr or "unknown"
     src = (str(data.get("src") or "")).strip()[:120] or None
+    user_agent = request.headers.get("User-Agent", "")
     _db_execute(
-        "INSERT INTO page_views (path, ip_address, user_agent, referrer, src) "
-        "VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO page_views (path, ip_address, user_agent, referrer, src, "
+        "source, visitor_class) VALUES (%s, %s, %s, %s, %s, %s, %s)",
         [
             data.get("path", "/"),
             ip,
-            request.headers.get("User-Agent", ""),
+            user_agent,
             data.get("referrer", ""),
             src,
+            "beacon",
+            visitor_intel.classify(user_agent),
         ],
     )
     return "", 204
@@ -1916,22 +1924,45 @@ def _inject_route_meta(shell: str, path: str) -> str:
     return shell
 
 
-def _log_llms_txt_request() -> None:
-    """RC1-823: record who reads /llms.txt. Agents fetch it without running
-    the SPA, so the frontend's /api/pageview beacon never sees them. Rows go
-    to page_views (path /llms.txt) so the nightly digest picks them up."""
+# RC1-827: files only agents read. No JS beacon runs on them, so every client
+# is logged server-side (RC1-823 started this for llms.txt).
+SERVER_LOGGED_FILES = ("llms.txt", "llms-full.txt")
+
+
+def _log_server_page_view(path: str) -> None:
+    """Write a page_views row while serving the request (source='server')."""
+    user_agent = request.headers.get("User-Agent", "")
     referrer = request.headers.get("Referer", "")
     _db_execute(
-        "INSERT INTO page_views (path, ip_address, user_agent, referrer, src) "
-        "VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO page_views (path, ip_address, user_agent, referrer, src, "
+        "source, visitor_class) VALUES (%s, %s, %s, %s, %s, %s, %s)",
         [
-            "/llms.txt",
+            path,
             request.remote_addr or "unknown",
-            request.headers.get("User-Agent", ""),
+            user_agent,
             referrer,
             (request.args.get("src") or "").strip()[:120] or _referrer_src_tag(referrer) or None,
+            "server",
+            visitor_intel.classify(user_agent),
         ],
     )
+
+
+def _log_spa_request(path: str, asset: str | None) -> None:
+    """RC1-827: decide whether serving `path` writes a server-side row.
+
+    - llms.txt, llms-full.txt and .md page copies: every client (no beacon).
+    - Other static assets (js, css, images): never.
+    - HTML pages: only crawlers and agents. Human browsers are already
+      counted by the JS beacon, so logging them here would double count.
+    Best-effort: _db_execute never raises into the response.
+    """
+    if asset is not None:
+        if asset in SERVER_LOGGED_FILES or asset.endswith(".md"):
+            _log_server_page_view("/" + asset)
+        return
+    if visitor_intel.classify(request.headers.get("User-Agent", "")) != visitor_intel.VISITOR_HUMAN:
+        _log_server_page_view("/" + path.strip("/"))
 
 
 if IS_PRODUCTION:
@@ -1948,9 +1979,8 @@ if IS_PRODUCTION:
     def serve_spa(path=""):
         dist = str(BASE_DIR / "dist")
         asset = _static_asset(dist, path)
+        _log_spa_request(path, asset)
         if asset:
-            if asset == "llms.txt":
-                _log_llms_txt_request()
             return send_from_directory(dist, asset)
         # Deep link into the SPA: serve the shell with a route-specific social
         # card so scrapers get the right preview (RC1-512).
