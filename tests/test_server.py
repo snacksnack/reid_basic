@@ -114,6 +114,89 @@ class TestDownloadAlert:
         assert res.status_code == 200
 
 
+class TestDownloadConditionalLogging:
+    """RC1-823: conditional headers, method, and status are logged; only a
+    full GET alerts."""
+
+    HUMAN_UA = TestDownloadAlert.HUMAN_UA
+
+    @pytest.fixture
+    def env(self, monkeypatch):
+        sent, rows = [], []
+        monkeypatch.setattr(
+            app_module, "send_notification_email", lambda **kw: sent.append(kw)
+        )
+        monkeypatch.setattr(app_module, "_recent_downloads_count", lambda ip: 1)
+        monkeypatch.setattr(
+            app_module,
+            "_db_execute",
+            lambda q, p=None: rows.append(p) if "download_logs" in q else None,
+        )
+        monkeypatch.delenv("SELF_IPS", raising=False)
+        return sent, rows
+
+    def test_plain_get_logs_200_and_alerts(self, client, env):
+        sent, rows = env
+        res = client.get("/api/download/pdf", headers={"User-Agent": self.HUMAN_UA})
+        assert res.status_code == 200
+        assert rows[-1][5:] == ["GET", None, None, 200]
+        assert len(sent) == 1
+
+    def test_matching_etag_logs_304_without_alert(self, client, env):
+        sent, rows = env
+        etag = client.get("/api/download/pdf", headers={"User-Agent": self.HUMAN_UA}).headers["ETag"]
+        sent.clear()
+        res = client.get(
+            "/api/download/pdf",
+            headers={"User-Agent": self.HUMAN_UA, "If-None-Match": etag},
+        )
+        assert res.status_code == 304
+        assert rows[-1][5] == "GET"
+        assert rows[-1][6] == etag
+        assert rows[-1][8] == 304
+        assert sent == []
+
+    def test_if_modified_since_is_logged(self, client, env):
+        _, rows = env
+        client.get(
+            "/api/download/pdf",
+            headers={"User-Agent": self.HUMAN_UA, "If-Modified-Since": "Tue, 01 Dec 2026 00:00:00 GMT"},
+        )
+        assert rows[-1][7] == "Tue, 01 Dec 2026 00:00:00 GMT"
+
+    def test_head_logs_without_alert(self, client, env):
+        sent, rows = env
+        res = client.head("/api/download/pdf", headers={"User-Agent": self.HUMAN_UA})
+        assert res.status_code == 200
+        assert rows[-1][5] == "HEAD"
+        assert rows[-1][8] == 200
+        assert sent == []
+
+    def test_logged_header_values_are_bounded(self, client, env):
+        _, rows = env
+        client.get(
+            "/api/download/pdf",
+            headers={"User-Agent": self.HUMAN_UA, "If-None-Match": "x" * 5000},
+        )
+        assert len(rows[-1][6]) == app_module.MAX_HEADER_LOG_CHARS
+
+
+class TestLlmsTxtLogging:
+    def test_request_is_logged_as_page_view(self, monkeypatch):
+        executed = []
+        monkeypatch.setattr(
+            app_module, "_db_execute", lambda q, p=None: executed.append((q, p))
+        )
+        with app_module.app.test_request_context(
+            "/llms.txt", headers={"User-Agent": "ClaudeBot/1.0"}
+        ):
+            app_module._log_llms_txt_request()
+        query, params = executed[0]
+        assert "page_views" in query
+        assert params[0] == "/llms.txt"
+        assert params[2] == "ClaudeBot/1.0"
+
+
 class TestPageview:
     def test_returns_204(self, client):
         res = client.post(

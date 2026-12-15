@@ -187,7 +187,11 @@ def _recent_downloads_count(ip: str) -> int:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT COUNT(*) FROM download_logs "
-                "WHERE ip_address = %s AND created_at > NOW() - INTERVAL '1 hour'",
+                "WHERE ip_address = %s AND created_at > NOW() - INTERVAL '1 hour' "
+                # RC1-823: only rows that could have alerted count; a 304 or
+                # HEAD check must not swallow a later full download's alert.
+                "AND (method IS NULL OR method = 'GET') "
+                "AND (status IS NULL OR status NOT IN (304, 404))",
                 [ip],
             )
             row = cur.fetchone()
@@ -340,6 +344,13 @@ def _init_db():
                 "ALTER TABLE page_views ADD COLUMN IF NOT EXISTS src TEXT",
                 # RC1-688: downloads carry the visit's tag first-class
                 "ALTER TABLE download_logs ADD COLUMN IF NOT EXISTS src TEXT",
+                # RC1-823: how a client fetched the file. Conditional headers and
+                # the response status tell a change-monitor poll (304) from a
+                # full download (200); HEAD checks are logged, never alerted.
+                "ALTER TABLE download_logs ADD COLUMN IF NOT EXISTS method TEXT, "
+                "ADD COLUMN IF NOT EXISTS if_none_match TEXT, "
+                "ADD COLUMN IF NOT EXISTS if_modified_since TEXT, "
+                "ADD COLUMN IF NOT EXISTS status INT",
                 # RC1-684: IP -> org/geo cache, written only by scripts/chat_digest.py
                 """CREATE TABLE IF NOT EXISTS ip_enrichment (
                     ip TEXT PRIMARY KEY, org TEXT, city TEXT, region TEXT,
@@ -1544,6 +1555,8 @@ def chat():
 
 
 VALID_FORMATS = {"pdf": "reidcollins.pdf", "docx": "reidcollins.docx"}
+# Conditional header values are client input; keep stored copies bounded.
+MAX_HEADER_LOG_CHARS = 200
 
 
 @app.get("/api/download/<fmt>")
@@ -1553,25 +1566,43 @@ def download(fmt):
         return jsonify({"error": "invalid format"}), 404
 
     ip = request.remote_addr or "unknown"
+    user_agent = request.headers.get("User-Agent", "")
     referrer = request.headers.get("Referer", "")
     # RC1-688: the tag arrives on the link itself (site download buttons and
     # direct links both carry it); the referrer's ?src= is the fallback.
     src = (request.args.get("src") or "").strip()[:120] or _referrer_src_tag(referrer) or None
-    _db_execute(
-        "INSERT INTO download_logs (format, ip_address, user_agent, referrer, src) "
-        "VALUES (%s, %s, %s, %s, %s)",
-        [fmt, ip, request.headers.get("User-Agent", ""), referrer, src],
-    )
 
     docs_dir = BASE_DIR / ("dist" if IS_PRODUCTION else "public") / "docs"
     filepath = docs_dir / filename
-    if not filepath.is_file():
-        return jsonify({"error": "File not found"}), 404
+    if filepath.is_file():
+        response = send_file(filepath, as_attachment=True, download_name=filename)
+    else:
+        response = jsonify({"error": "File not found"})
+        response.status_code = 404
 
-    _send_download_alert(
-        fmt, ip, request.headers.get("User-Agent", ""), referrer, src or ""
+    # RC1-823: log after send_file so the row records the real status (a
+    # conditional request that matches the file's ETag gets a 304).
+    _db_execute(
+        "INSERT INTO download_logs (format, ip_address, user_agent, referrer, src, "
+        "method, if_none_match, if_modified_since, status) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        [
+            fmt,
+            ip,
+            user_agent,
+            referrer,
+            src,
+            request.method,
+            (request.headers.get("If-None-Match") or "")[:MAX_HEADER_LOG_CHARS] or None,
+            (request.headers.get("If-Modified-Since") or "")[:MAX_HEADER_LOG_CHARS] or None,
+            response.status_code,
+        ],
     )
-    return send_file(filepath, as_attachment=True, download_name=filename)
+
+    # Only a full GET alerts: 304s and HEAD checks are logged, not emailed.
+    if request.method == "GET" and response.status_code in (200, 206):
+        _send_download_alert(fmt, ip, user_agent, referrer, src or "")
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -1702,6 +1733,24 @@ def _inject_route_meta(shell: str, path: str) -> str:
     return shell
 
 
+def _log_llms_txt_request() -> None:
+    """RC1-823: record who reads /llms.txt. Agents fetch it without running
+    the SPA, so the frontend's /api/pageview beacon never sees them. Rows go
+    to page_views (path /llms.txt) so the nightly digest picks them up."""
+    referrer = request.headers.get("Referer", "")
+    _db_execute(
+        "INSERT INTO page_views (path, ip_address, user_agent, referrer, src) "
+        "VALUES (%s, %s, %s, %s, %s)",
+        [
+            "/llms.txt",
+            request.remote_addr or "unknown",
+            request.headers.get("User-Agent", ""),
+            referrer,
+            (request.args.get("src") or "").strip()[:120] or _referrer_src_tag(referrer) or None,
+        ],
+    )
+
+
 if IS_PRODUCTION:
 
     @app.route("/ui-testbed")
@@ -1717,6 +1766,8 @@ if IS_PRODUCTION:
         dist = str(BASE_DIR / "dist")
         asset = _static_asset(dist, path)
         if asset:
+            if asset == "llms.txt":
+                _log_llms_txt_request()
             return send_from_directory(dist, asset)
         # Deep link into the SPA: serve the shell with a route-specific social
         # card so scrapers get the right preview (RC1-512).
