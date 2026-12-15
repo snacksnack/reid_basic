@@ -72,7 +72,13 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- RC1-830: seen only without JavaScript; React replaces it on load. -->
+      <p>Reid Collins, Senior Technical Program Manager / Platform Engineer. For agents:
+        site guide <a href="/llms.txt">/llms.txt</a>, resume as markdown
+        <a href="/index.md">/index.md</a>, projects <a href="/work.md">/work.md</a>,
+        questions <a href="/api/ask?q=What+does+Reid+do%3F">/api/ask</a>.</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

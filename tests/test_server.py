@@ -1573,3 +1573,53 @@ class TestMarkdownAlternates:
 
     def test_markdown_mimetype_registered(self):
         assert mimetypes.guess_type("work.md")[0] == "text/markdown"
+
+
+
+class TestAgentSurfaceRouting:
+    """RC1-830: tracked /docs downloads and real 404s for machine probes."""
+
+    @pytest.mark.parametrize(
+        "path",
+        ["openapi.json", ".well-known/agent-card.json", "nope.md", "x/feed.xml", "a.txt", "old.pdf"],
+    )
+    def test_machine_paths(self, path):
+        assert app_module._is_machine_path(path)
+
+    @pytest.mark.parametrize("path", ["", "work", "projects/launch-planner", "projects/x/"])
+    def test_html_routes_are_not_machine_paths(self, path):
+        assert not app_module._is_machine_path(path)
+
+    def test_unknown_machine_path_is_404(self, monkeypatch):
+        monkeypatch.setattr(app_module, "_db_execute", lambda q, p=None: None)
+        with app_module.app.test_request_context("/openapi.json"):
+            res = app_module._spa_response("openapi.json")
+        assert res.status_code == 404
+
+    def test_docs_pdf_goes_through_tracked_download(self, monkeypatch):
+        rows = []
+        monkeypatch.setattr(
+            app_module, "_db_execute", lambda q, p=None: rows.append(q) if "download_logs" in q else None
+        )
+        monkeypatch.setattr(app_module, "_send_download_alert", lambda *a, **k: None)
+        with app_module.app.test_request_context(
+            "/docs/reidcollins.pdf", headers={"User-Agent": "GPTBot/1.0"}
+        ):
+            res = app_module._spa_response("docs/reidcollins.pdf")
+            res = app_module._add_llms_link_header(res)
+        assert res.status_code == 200
+        assert len(rows) == 1
+        assert app_module.LLMS_TXT_LINK in res.headers.getlist("Link")
+
+    def test_tracked_doc_formats(self):
+        assert app_module.TRACKED_DOC_FORMATS == {
+            "docs/reidcollins.pdf": "pdf",
+            "docs/reidcollins.docx": "docx",
+        }
+
+    def test_other_docs_files_logged_as_server_views(self, monkeypatch):
+        executed = []
+        monkeypatch.setattr(app_module, "_db_execute", lambda q, p=None: executed.append(p))
+        with app_module.app.test_request_context("/docs/reidcollins.txt", headers={"User-Agent": "X"}):
+            app_module._log_spa_request("docs/reidcollins.txt", "docs/reidcollins.txt")
+        assert executed[0][0] == "/docs/reidcollins.txt"

@@ -41,11 +41,12 @@ The chat runs in the browser at https://www.hihelloreid.com/ and needs JavaScrip
 
 ## Ask API (for agents)
 
-Agents can ask the same questions over plain HTTP GET. Answers are plain text, grounded in the resume, and end with a link back to the site.
+Agents can ask the same questions over plain HTTP. Answers are plain text, grounded in the resume, and end with a link back to the site. No authentication; each request stands alone (no conversation memory).
 
-- Question: https://www.hihelloreid.com/api/ask?q=What+AWS+services+has+Reid+run+in+production%3F
-- Role fit: https://www.hihelloreid.com/api/ask?role=<URL-encoded job description> returns matches, transferable areas, and real gaps.
-- Limits: q up to 500 characters, role up to 8000; 10 requests per hour per IP and a daily total cap (HTTP 429 when reached). Errors return JSON {"error": "..."}.
+- Question (GET): https://www.hihelloreid.com/api/ask?q=What+AWS+services+has+Reid+run+in+production%3F
+- Role fit (POST): send JSON {"role": "<job description>"} to https://www.hihelloreid.com/api/ask with Content-Type: application/json. Returns matches, transferable areas, and real gaps. Short descriptions also work by GET with ?role=.
+- If both q and role are sent, role wins and a fit card comes back.
+- Limits: q up to 500 characters; role up to 8000 by POST, 1000 by GET; 10 requests per hour per IP and a daily total cap (HTTP 429 when reached). Errors return JSON {"error": "..."}. HEAD requests are free and never generate an answer.
 - Read-only: the API cannot send messages or book meetings. To reach Reid, use the contact details below.
 
 ## Contact
