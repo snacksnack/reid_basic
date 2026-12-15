@@ -1,5 +1,5 @@
 Project: Reid Collins's project portfolio [portfolio]
-All 14 personal engineering projects on the /work page (hihelloreid.com/work):
+All 15 personal engineering projects on the /work page (hihelloreid.com/work):
 - Launch Planner [launch-planner]: An agentic delivery planner for migrations and launches.
 - Dependency Drift Detector [drift-detector]: Watches a Jira dependency graph for upstream slips.
 - AI Incident Summarizer [incident-summarizer]: Correlates three alert firehoses into one incident.
@@ -14,6 +14,7 @@ All 14 personal engineering projects on the /work page (hihelloreid.com/work):
 - POC Benchmark Agent [poc-benchmark-agent]: Benchmarks a prospect's Postgres queries to find the cheapest compute size and indexes that meet their latency targets.
 - Customer Install Kit [customer-install-kit]: Installs the ESP agent in a customer's own cloud and supports it when it breaks, with no access to their systems.
 - Program Copilot [program-copilot]: Answers questions about a program's schedule and turns what-ifs into changes a human approves.
+- Order Intake Desk [order-intake-desk]: Turns messy customer orders into ERP orders a person approves, and never sends one twice.
 
 Project: Launch Planner [launch-planner]
 Category: Flagship project
@@ -380,3 +381,30 @@ Project: Program Copilot — scenarios [program-copilot]
 
 Project: Program Copilot — slipCaption [program-copilot]
 Forecast finish dates from the scheduling engine, asked the same question at two sizes. A one-week slip fits inside the owner's other work, so nothing after it moves. A two-week slip pushes the next story back.
+
+Project: Order Intake Desk [order-intake-desk]
+Category: Order automation
+Turns messy customer orders into ERP orders a person approves, and never sends one twice.
+PDFs and emailed orders go in; approved orders in the ERP come out. A model reads each order and quotes where every value came from. Code checks those quotes, matches the catalog, and checks prices and stock against the ERP. Anything it can't settle stops as a blocker for a reviewer, and nothing is sent until an approver confirms the exact order. When the ERP's reply is lost, it looks the order up before sending again. Model accuracy fell short of its target: 289 of 300 blocking problems caught, where 95% was the bar. Synthetic: the distributor and its customers are fictional.
+Design principle: The model only reads. Code decides which product, whether the price is right, whether the order may be sent, and whether the ERP created it.
+Headline result: 30 lost replies forced across 70 approved orders: 0 duplicate orders, 0 orders shown as done that the ERP had not confirmed.
+Technologies: Python, FastAPI, React, TypeScript, Claude API, Postgres (Neon), AWS S3, Okta (OIDC), Fly.io, Datadog
+Links: Demo videos: https://github.com/snacksnack/order-intake-desk/blob/main/docs/demo/README.md; Case study: https://github.com/snacksnack/order-intake-desk/blob/main/docs/case-study.md; Live app, sign-in required: https://orders.hihelloreid.com; GitHub: https://github.com/snacksnack/order-intake-desk
+
+Project: Order Intake Desk — faultsTitle [order-intake-desk]
+Forced failures
+
+Project: Order Intake Desk — faultsVerdict [order-intake-desk]
+0 duplicates
+
+Project: Order Intake Desk — faults [order-intake-desk]
+- The ERP saved the order but its reply never came back — measured: 10 for 10
+- The reply was lost and the lookup was slow to catch up — measured: 10 for 10
+- The worker crashed after the reply arrived — measured: 10 for 10
+- The ERP said "slow down" three times — measured: 10 for 10
+- The ERP was down twice — measured: 10 for 10
+- A second worker took over a stalled job — measured: 10 for 10
+- The same request was sent twice at once — measured: 10 for 10
+
+Project: Order Intake Desk — faultsCaption [order-intake-desk]
+70 approved orders, a failure forced into each. Counted in the ERP afterwards: 70 orders, none created twice.

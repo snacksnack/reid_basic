@@ -657,6 +657,7 @@ class TestChunkProjects:
         "poc-benchmark-agent",
         "customer-install-kit",
         "program-copilot",
+        "order-intake-desk",
         "portfolio",  # the catalog chunk (RC1-479)
     }
 

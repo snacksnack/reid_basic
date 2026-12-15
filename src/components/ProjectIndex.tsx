@@ -29,6 +29,7 @@ import { apiCompatibilityLab } from '../data/apiCompatibilityLab'
 import { pocBenchmarkAgent } from '../data/pocBenchmarkAgent'
 import { customerInstallKit } from '../data/customerInstallKit'
 import { programCopilot } from '../data/programCopilot'
+import { orderIntakeDesk } from '../data/orderIntakeDesk'
 import type { ProjectCardContent } from '../data/projectCard'
 import './ProjectIndex.css'
 
@@ -147,6 +148,21 @@ const ENTRIES: Entry[] = [
       <MiniReconcile
         checks={espMigrationAgent.checks}
         caption={espMigrationAgent.reconcileCaption}
+      />
+    ),
+  },
+  // RC1-821: second in the group, the fullest FDE build (deployed, recorded,
+  // a measured headline); its fault table reuses the reconciliation visual.
+  {
+    id: 'order-intake',
+    group: 'engagements',
+    content: orderIntakeDesk,
+    visual: (
+      <MiniReconcile
+        checks={orderIntakeDesk.faults}
+        caption={orderIntakeDesk.faultsCaption}
+        title={orderIntakeDesk.faultsTitle}
+        verdict={orderIntakeDesk.faultsVerdict}
       />
     ),
   },
