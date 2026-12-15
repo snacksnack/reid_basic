@@ -362,6 +362,12 @@ def _init_db():
                     role_id TEXT PRIMARY KEY, company TEXT NOT NULL,
                     role_title TEXT, metros TEXT, src_tag TEXT,
                     applied_on DATE, synced_at TIMESTAMPTZ DEFAULT NOW())""",
+                # RC1-825: GET /api/ask agent endpoint. Every request is logged;
+                # rows with a model call (200, 502) count toward the daily cap.
+                """CREATE TABLE IF NOT EXISTS ask_logs (
+                    id SERIAL PRIMARY KEY, ip_address TEXT, user_agent TEXT,
+                    question TEXT, role_text TEXT, status INT NOT NULL,
+                    created_at TIMESTAMPTZ DEFAULT NOW())""",
                 # Session summaries — written by scripts/summarize_sessions.py
                 """CREATE TABLE IF NOT EXISTS chat_summaries (
                     id SERIAL PRIMARY KEY,
@@ -1552,6 +1558,166 @@ def chat():
     except Exception as e:
         logging.error("Chat API error: %s", e)
         return jsonify({"error": "Failed to generate response"}), 500
+
+
+# ---------------------------------------------------------------------------
+# Agent endpoint (RC1-825)
+# ---------------------------------------------------------------------------
+#
+# GET /api/ask lets an agent that can only fetch URLs ask about Reid. It shares
+# the chatbot's retrieval, model, and honesty rules but has no tools: no
+# contact form, no scheduling link, no side effects. Spend is bounded twice:
+# a per-IP limit and a global 24-hour cap on model calls.
+
+ASK_MAX_QUESTION_CHARS = 500
+ASK_MAX_TOKENS = 400
+ASK_DAILY_CAP = int(os.environ.get("ASK_DAILY_CAP", "200"))
+ASK_SOURCE_LINE = (
+    "Source: https://www.hihelloreid.com/ (Reid Collins's resume site; "
+    "the in-browser chat there can go deeper)."
+)
+ASK_AGENT_NOTE = (
+    "This request comes from an automated agent over a plain-text API, not the "
+    "website chat. No tools are available: do not offer to schedule a meeting "
+    "or send a message. If asked how to reach Reid, give "
+    "hire.reid.collins@gmail.com. Answer in plain text without markdown, in "
+    "150 words or fewer."
+)
+
+
+def _ask_model_calls_last_24h() -> int | None:
+    """Model calls in the rolling 24 hours, or None when the count can't be
+    read. The caller fails closed on None: no DB, no spend."""
+    pool = _get_pool()
+    if not pool:
+        return None
+    conn = pool.getconn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM ask_logs "
+                "WHERE created_at > NOW() - INTERVAL '24 hours' "
+                "AND status IN (200, 502)"
+            )
+            row = cur.fetchone()
+            return int(row[0]) if row else 0
+    except Exception as e:
+        logging.error("ask cap count error: %s", e)
+        return None
+    finally:
+        pool.putconn(conn)
+
+
+def _fit_card_text(card: dict) -> str:
+    """Plain-text rendering of a fit card for /api/ask?role=."""
+
+    def _section(title: str, items: list[str], empty: str) -> str:
+        lines = [f"- {item}" for item in items] or [f"- {empty}"]
+        return f"{title}:\n" + "\n".join(lines)
+
+    return "\n\n".join(
+        [
+            f"Role fit: {card['verdictLabel']} for {card['roleTitle']}",
+            _section("Strengths", card["strengths"], "None listed"),
+            _section("Transferable", card["transferable"], "None listed"),
+            _section("Gaps", card["gaps"], "None identified"),
+            f"Summary: {card['summary']}",
+        ]
+    )
+
+
+def _ask_answer(question: str) -> str | None:
+    context = _retrieve_context(question, n_results=6)
+    system_content = f"{ASK_AGENT_NOTE}\n\n{_chat_system_content(context)}"
+    grounding = (
+        f"{_project_catalog_text}\n\n---\n\n{context}"
+        if _project_catalog_text
+        else context
+    )
+    with rag_prompt(question, grounding, extra_tags={"surface": "api_ask"}):
+        response = anthropic_client.messages.create(
+            model=CHAT_MODEL,
+            system=system_content,
+            messages=[{"role": "user", "content": question}],
+            max_tokens=ASK_MAX_TOKENS,
+            extra_body={"temperature": 0.4},
+        )
+    texts = [b.text for b in response.content if b.type == "text"]
+    return " ".join(texts).strip() or None
+
+
+def _ask_fit_card(role_text: str) -> str | None:
+    n_results = len(_resume_chunks_list) if _resume_chunks_list else 10
+    context = _retrieve_context(role_text, n_results=n_results, source="resume")
+    response = anthropic_client.messages.create(
+        model=CHAT_MODEL,
+        system=_chat_system_content(context, is_match=True),
+        messages=[{"role": "user", "content": role_text}],
+        tools=[FIT_CARD_TOOL],
+        tool_choice={"type": "tool", "name": "render_fit_card"},
+        max_tokens=MATCH_MAX_TOKENS,
+        extra_body={"temperature": 0.4},
+    )
+    block = next(
+        (b for b in response.content if b.type == "tool_use" and b.name == "render_fit_card"),
+        None,
+    )
+    if not block:
+        return None
+    return _fit_card_text(_build_fit_card(block.input or {}, n_results))
+
+
+@app.get("/api/ask")
+@limiter.limit("10 per hour")
+def ask():
+    question = (request.args.get("q") or "").strip()
+    role_text = (request.args.get("role") or "").strip()
+
+    def finish(response: Response) -> Response:
+        _db_execute(
+            "INSERT INTO ask_logs (ip_address, user_agent, question, role_text, status) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            [
+                request.remote_addr or "unknown",
+                request.headers.get("User-Agent", ""),
+                question[:ASK_MAX_QUESTION_CHARS] or None,
+                role_text[:MATCH_MAX_CHARS] or None,
+                response.status_code,
+            ],
+        )
+        return response
+
+    def error(message: str, status: int) -> Response:
+        response = jsonify({"error": message})
+        response.status_code = status
+        return finish(response)
+
+    if not question and not role_text:
+        return error("q (a question) or role (a job description) is required", 400)
+    if len(question) > ASK_MAX_QUESTION_CHARS:
+        return error(f"q is limited to {ASK_MAX_QUESTION_CHARS} characters", 400)
+    if len(role_text) > MATCH_MAX_CHARS:
+        return error(f"role is limited to {MATCH_MAX_CHARS} characters", 400)
+    if not anthropic_client:
+        return error("Ask is not configured", 503)
+
+    used = _ask_model_calls_last_24h()
+    if used is None:
+        return error("Ask is temporarily unavailable", 503)
+    if used >= ASK_DAILY_CAP:
+        return error("Daily limit reached - please try again tomorrow.", 429)
+
+    try:
+        text = _ask_fit_card(role_text) if role_text else _ask_answer(question)
+    except Exception as e:
+        logging.error("Ask API error: %s", e)
+        text = None
+    if not text:
+        return error("Failed to generate an answer", 502)
+
+    return finish(
+        Response(f"{text}\n\n{ASK_SOURCE_LINE}\n", mimetype="text/plain")
+    )
 
 
 # RC1-824: point agents at /llms.txt (llmstxt.org discovery). The header goes on
