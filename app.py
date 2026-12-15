@@ -378,6 +378,8 @@ def _init_db():
                     id SERIAL PRIMARY KEY, ip_address TEXT, user_agent TEXT,
                     question TEXT, role_text TEXT, status INT NOT NULL,
                     created_at TIMESTAMPTZ DEFAULT NOW())""",
+                # RC1-830: request method (HEAD rows never count toward the cap).
+                "ALTER TABLE ask_logs ADD COLUMN IF NOT EXISTS method TEXT",
                 # Session summaries — written by scripts/summarize_sessions.py
                 """CREATE TABLE IF NOT EXISTS chat_summaries (
                     id SERIAL PRIMARY KEY,
@@ -1583,6 +1585,10 @@ def chat():
 # a per-IP limit and a global 24-hour cap on model calls.
 
 ASK_MAX_QUESTION_CHARS = 500
+# RC1-830: a job description in a GET query string must fit gunicorn's
+# 4094-byte request line after URL encoding, which can triple ASCII text.
+# Longer ones go in a POST body, up to MATCH_MAX_CHARS.
+ASK_MAX_GET_ROLE_CHARS = 1000
 ASK_MAX_TOKENS = 400
 ASK_DAILY_CAP = int(os.environ.get("ASK_DAILY_CAP", "200"))
 ASK_SOURCE_LINE = (
@@ -1610,7 +1616,7 @@ def _ask_model_calls_last_24h() -> int | None:
             cur.execute(
                 "SELECT COUNT(*) FROM ask_logs "
                 "WHERE created_at > NOW() - INTERVAL '24 hours' "
-                "AND status IN (200, 502)"
+                "AND status IN (200, 502) AND (method IS NULL OR method <> 'HEAD')"
             )
             row = cur.fetchone()
             return int(row[0]) if row else 0
@@ -1680,22 +1686,33 @@ def _ask_fit_card(role_text: str) -> str | None:
     return _fit_card_text(_build_fit_card(block.input or {}, n_results))
 
 
-@app.get("/api/ask")
-@limiter.limit("10 per hour")
+@app.route("/api/ask", methods=["GET", "POST"])
+# HEAD (answered by the GET view) is exempt: it never calls the model.
+@limiter.limit("10 per hour", methods=["GET", "POST"])
 def ask():
-    question = (request.args.get("q") or "").strip()
-    role_text = (request.args.get("role") or "").strip()
+    method = request.method
+    if method == "POST":
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            body = None
+        question = str((body or {}).get("q") or "").strip()
+        role_text = str((body or {}).get("role") or "").strip()
+    else:
+        body = {}
+        question = (request.args.get("q") or "").strip()
+        role_text = (request.args.get("role") or "").strip()
 
     def finish(response: Response) -> Response:
         _db_execute(
-            "INSERT INTO ask_logs (ip_address, user_agent, question, role_text, status) "
-            "VALUES (%s, %s, %s, %s, %s)",
+            "INSERT INTO ask_logs (ip_address, user_agent, question, role_text, status, method) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
             [
                 request.remote_addr or "unknown",
                 request.headers.get("User-Agent", ""),
                 question[:ASK_MAX_QUESTION_CHARS] or None,
                 role_text[:MATCH_MAX_CHARS] or None,
                 response.status_code,
+                method,
             ],
         )
         return response
@@ -1705,6 +1722,18 @@ def ask():
         response.status_code = status
         return finish(response)
 
+    # RC1-830: a HEAD check gets headers only: no model call, no cap usage.
+    if method == "HEAD":
+        return finish(Response("", mimetype="text/plain"))
+
+    if body is None:
+        return error('POST body must be a JSON object: {"q": "..."} or {"role": "..."}', 400)
+    if method == "GET" and len(role_text) > ASK_MAX_GET_ROLE_CHARS:
+        return error(
+            f"role is limited to {ASK_MAX_GET_ROLE_CHARS} characters by GET; "
+            f"POST JSON for up to {MATCH_MAX_CHARS}",
+            400,
+        )
     if not question and not role_text:
         return error("q (a question) or role (a job description) is required", 400)
     if len(question) > ASK_MAX_QUESTION_CHARS:
@@ -1741,7 +1770,7 @@ LLMS_TXT_LINK = '</llms.txt>; rel="describedby"; type="text/markdown"'
 
 @app.after_request
 def _add_llms_link_header(response: Response) -> Response:
-    if response.mimetype == "text/html" or request.path.startswith("/api/download/"):
+    if response.mimetype == "text/html" or request.path.startswith(("/api/download/", "/docs/")):
         response.headers.add("Link", LLMS_TXT_LINK)
     if response.mimetype == "text/html":
         md_path = _markdown_path_for(request.path)
@@ -1966,6 +1995,19 @@ def _inject_route_meta(shell: str, path: str) -> str:
     return shell
 
 
+# RC1-830: resume files under /docs/ are tracked like /api/download/<fmt>
+# (log, alert rules, Link header). Other docs files are logged as page views.
+TRACKED_DOC_FORMATS = {f"docs/{name}": fmt for fmt, name in VALID_FORMATS.items()}
+# An unknown path with one of these shapes is a probe for a machine-readable
+# resource; it gets a real 404, not the SPA shell with a 200.
+MACHINE_SUFFIXES = (".json", ".xml", ".txt", ".md", ".yaml", ".yml", ".pdf", ".docx")
+
+
+def _is_machine_path(path: str) -> bool:
+    stripped = path.strip("/").lower()
+    return stripped.startswith(".well-known/") or stripped.endswith(MACHINE_SUFFIXES)
+
+
 # RC1-827: files only agents read. No JS beacon runs on them, so every client
 # is logged server-side (RC1-823 started this for llms.txt).
 SERVER_LOGGED_FILES = ("llms.txt", "llms-full.txt")
@@ -2000,11 +2042,30 @@ def _log_spa_request(path: str, asset: str | None) -> None:
     Best-effort: _db_execute never raises into the response.
     """
     if asset is not None:
-        if asset in SERVER_LOGGED_FILES or asset.endswith(".md"):
+        if asset in SERVER_LOGGED_FILES or asset.endswith(".md") or asset.startswith("docs/"):
             _log_server_page_view("/" + asset)
         return
     if visitor_intel.classify(request.headers.get("User-Agent", "")) != visitor_intel.VISITOR_HUMAN:
         _log_server_page_view("/" + path.strip("/"))
+
+
+def _spa_response(path: str) -> Response:
+    """The production catch-all: tracked resume files, static assets, a real
+    404 for machine-readable probes (RC1-830), else the SPA shell."""
+    tracked = TRACKED_DOC_FORMATS.get(path.strip("/"))
+    if tracked:
+        return download(tracked)
+    dist = str(BASE_DIR / "dist")
+    asset = _static_asset(dist, path)
+    _log_spa_request(path, asset)
+    if asset:
+        return send_from_directory(dist, asset)
+    if _is_machine_path(path):
+        return Response("Not found\n", status=404, mimetype="text/plain")
+    # Deep link into the SPA: serve the shell with a route-specific social
+    # card so scrapers get the right preview (RC1-512).
+    shell = (BASE_DIR / "dist" / "index.html").read_text(encoding="utf-8")
+    return Response(_inject_route_meta(shell, path), mimetype="text/html")
 
 
 if IS_PRODUCTION:
@@ -2019,15 +2080,7 @@ if IS_PRODUCTION:
     @app.route("/")
     @app.route("/<path:path>")
     def serve_spa(path=""):
-        dist = str(BASE_DIR / "dist")
-        asset = _static_asset(dist, path)
-        _log_spa_request(path, asset)
-        if asset:
-            return send_from_directory(dist, asset)
-        # Deep link into the SPA: serve the shell with a route-specific social
-        # card so scrapers get the right preview (RC1-512).
-        shell = (BASE_DIR / "dist" / "index.html").read_text(encoding="utf-8")
-        return Response(_inject_route_meta(shell, path), mimetype="text/html")
+        return _spa_response(path)
 
 
 if __name__ == "__main__":
