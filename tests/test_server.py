@@ -199,20 +199,25 @@ class TestServerPageLogging:
 
     CHROME = TestDownloadAlert.HUMAN_UA
 
-    def _log(self, monkeypatch, path, asset, ua):
+    def _log(self, monkeypatch, path, asset, ua, method="GET", status=200, headers=None):
         executed = []
         monkeypatch.setattr(
             app_module, "_db_execute", lambda q, p=None: executed.append((q, p))
         )
         with app_module.app.test_request_context(
-            "/" + path, headers={"User-Agent": ua}, environ_base={"REMOTE_ADDR": "127.0.0.1"}
+            "/" + path,
+            method=method,
+            headers={"User-Agent": ua, **(headers or {})},
+            environ_base={"REMOTE_ADDR": "127.0.0.1"},
         ):
-            app_module._log_spa_request(path, asset)
+            app_module._log_spa_request(path, asset, app_module.Response("", status=status))
         return [p for q, p in executed if "page_views" in q]
 
     def test_crawler_page_request_logged(self, monkeypatch):
         rows = self._log(monkeypatch, "work", None, "ClaudeBot/1.0")
-        assert rows == [["/work", "127.0.0.1", "ClaudeBot/1.0", "", None, "server", "crawler"]]
+        assert rows == [
+            ["/work", "127.0.0.1", "ClaudeBot/1.0", "", None, "server", "crawler", "GET", 200, None, None]
+        ]
 
     def test_agent_page_request_logged(self, monkeypatch):
         rows = self._log(monkeypatch, "projects/launch-planner/", None, "ChatGPT-User/1.0")
@@ -231,12 +236,49 @@ class TestServerPageLogging:
     def test_llms_txt_logged_for_every_client(self, monkeypatch):
         rows = self._log(monkeypatch, "llms.txt", "llms.txt", self.CHROME)
         assert rows[0][0] == "/llms.txt"
-        assert rows[0][5:] == ["server", "human"]
+        assert rows[0][5:7] == ["server", "human"]
 
     def test_markdown_copy_logged(self, monkeypatch):
         rows = self._log(monkeypatch, "work.md", "work.md", "Claude-User/1.0")
         assert rows[0][0] == "/work.md"
         assert rows[0][6] == "agent"
+
+
+class TestServerPageCheckLogging:
+    """RC1-831: method, status and validators on server-logged pages."""
+
+    _log = TestServerPageLogging._log
+
+    def test_conditional_get_logs_304_and_validator(self, monkeypatch):
+        rows = self._log(
+            monkeypatch, "work.md", "work.md", "Claude-User/1.0",
+            status=304, headers={"If-None-Match": '"abc"'},
+        )
+        assert rows[0][7:10] == ["GET", 304, '"abc"']
+
+    def test_head_logged_with_method(self, monkeypatch):
+        rows = self._log(monkeypatch, "work", None, "BasisLabsTalentMonitor/1.0", method="HEAD")
+        assert rows[0][7] == "HEAD"
+
+    def test_if_modified_since_logged(self, monkeypatch):
+        rows = self._log(
+            monkeypatch, "llms.txt", "llms.txt", "GPTBot/1.0",
+            status=304, headers={"If-Modified-Since": "Tue, 15 Dec 2026 00:00:00 GMT"},
+        )
+        assert rows[0][10] == "Tue, 15 Dec 2026 00:00:00 GMT"
+
+    @pytest.mark.parametrize("asset", ["robots.txt", "sitemap.xml"])
+    def test_robots_and_sitemap_logged_for_every_client(self, monkeypatch, asset):
+        rows = self._log(monkeypatch, asset, asset, TestDownloadAlert.HUMAN_UA)
+        assert rows[0][0] == "/" + asset
+
+    def test_machine_404_logs_status(self, monkeypatch):
+        rows = []
+        monkeypatch.setattr(app_module, "_db_execute", lambda q, p=None: rows.append(p))
+        with app_module.app.test_request_context("/openapi.json", headers={"User-Agent": "GPTBot/1.0"}):
+            app_module._spa_response("openapi.json")
+        assert rows[0][0] == "/openapi.json"
+        assert rows[0][8] == 404
 
 
 class TestPageview:
@@ -1621,5 +1663,7 @@ class TestAgentSurfaceRouting:
         executed = []
         monkeypatch.setattr(app_module, "_db_execute", lambda q, p=None: executed.append(p))
         with app_module.app.test_request_context("/docs/reidcollins.txt", headers={"User-Agent": "X"}):
-            app_module._log_spa_request("docs/reidcollins.txt", "docs/reidcollins.txt")
+            app_module._log_spa_request(
+                "docs/reidcollins.txt", "docs/reidcollins.txt", app_module.Response("")
+            )
         assert executed[0][0] == "/docs/reidcollins.txt"

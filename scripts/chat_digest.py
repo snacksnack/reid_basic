@@ -60,6 +60,10 @@ def _time(dt: datetime) -> str:
     return dt.strftime("%I:%M:%S %p")
 
 
+# The checks section lists at most this many lines; the rest are counted.
+MAX_CHECK_LINES = 40
+
+
 def _visitor_ips(view_rows: list[dict], download_rows: list[dict]) -> dict[str, dict]:
     """Group the night's events by IP: views, downloads, first user agent."""
     visitors: dict[str, dict] = {}
@@ -136,6 +140,7 @@ def build_digest(
     applications: list[dict] | None = None,
     as_of: date | None = None,
     ask_rows: list[dict] | None = None,
+    check_rows: list[dict] | None = None,
 ) -> tuple[str, str]:
     """Pure formatter: rows in, (subject, body) out. No IO.
 
@@ -263,6 +268,26 @@ def build_digest(
                 text += f"    {_time(when)}  {what}\n"
             text += "\n"
 
+    check_rows = [r for r in (check_rows or []) if r["ip_address"] not in self_ips]
+    if check_rows:
+        # RC1-831: what a change monitor's polling looks like. HEAD = it read
+        # headers only; 304 = its validator still matched, no body sent.
+        text += f"MONITORING CHECKS ({len(check_rows)}: HEAD requests and 304 not-modified)\n"
+        text += RULE + "\n"
+        for c in check_rows[:MAX_CHECK_LINES]:
+            resource = c["resource"].upper() if c["kind"] == "download" else c["resource"]
+            validator = c.get("if_none_match") or c.get("if_modified_since") or ""
+            where = vi.location_line(enrichment.get(c["ip_address"])) or "location unknown"
+            text += (
+                f"  {_time(c['created_at'])} - {c['ip_address']} - {where} - {resource} - "
+                f"{c['method']} {c['status']}"
+                + (f" (validator {validator[:40]})" if validator else "")
+                + f" - {vi.classify(c.get('user_agent'))} - {(c.get('user_agent') or 'no user agent')[:60]}\n"
+            )
+        if len(check_rows) > MAX_CHECK_LINES:
+            text += f"  ... {len(check_rows) - MAX_CHECK_LINES} more\n"
+        text += "\n"
+
     match_rows = match_rows or []
     nonself_matches = sum(1 for m in match_rows if m["ip_address"] not in self_ips)
     if match_rows:
@@ -377,6 +402,8 @@ def build_digest(
     subject += f" - {today}"
     if agents:
         subject += f" (+{len(agent_view_rows) + len(agent_download_rows)} agent hits)"
+    if check_rows:
+        subject += f" (+{len(check_rows)} monitor checks)"
     if bots:
         subject += f" (+{bot_views + bot_downloads} bot hits)"
     return subject, text
@@ -410,9 +437,26 @@ def run(dry_run: bool = False):
         cur.execute(
             "SELECT ip_address, path, referrer, user_agent, src, created_at "
             "FROM page_views WHERE created_at >= NOW() - INTERVAL '24 hours' "
+            # RC1-831: HEAD checks and 304s are monitoring, not views.
+            "AND (method IS NULL OR method <> 'HEAD') AND (status IS NULL OR status <> 304) "
             "ORDER BY created_at"
         )
         view_rows = cur.fetchall()
+
+        # RC1-831: change-monitor checks (HEAD, or a conditional GET answered
+        # 304) on downloads and server-logged pages. Kept out of the counts
+        # above, listed in their own section so a polling monitor is visible.
+        cur.execute(
+            "SELECT 'download' AS kind, format AS resource, ip_address, user_agent, method, "
+            "status, if_none_match, if_modified_since, created_at FROM download_logs "
+            "WHERE created_at >= NOW() - INTERVAL '24 hours' AND (method = 'HEAD' OR status = 304) "
+            "UNION ALL "
+            "SELECT 'page', path, ip_address, user_agent, method, status, if_none_match, "
+            "if_modified_since, created_at FROM page_views "
+            "WHERE created_at >= NOW() - INTERVAL '24 hours' AND (method = 'HEAD' OR status = 304) "
+            "ORDER BY created_at"
+        )
+        check_rows = cur.fetchall()
 
         cur.execute(
             "SELECT name, email, message, ip_address, created_at "
@@ -432,6 +476,7 @@ def run(dry_run: bool = False):
             {r["ip_address"] for r in view_rows}
             | {r["ip_address"] for r in download_rows}
             | {r["ip_address"] for r in chat_rows}
+            | {r["ip_address"] for r in check_rows}
         )
 
         enrichment = {}
@@ -480,7 +525,7 @@ def run(dry_run: bool = False):
 
     conn.close()
 
-    if not any([chat_rows, download_rows, view_rows, contact_rows, match_rows, ask_rows]):
+    if not any([chat_rows, download_rows, view_rows, contact_rows, match_rows, ask_rows, check_rows]):
         print("No activity in the last 24 hours - skipping email.")
         return
 
@@ -489,6 +534,7 @@ def run(dry_run: bool = False):
         view_rows, download_rows, contact_rows, chat_rows, enrichment, history, today,
         self_ips=vi.self_ips(), match_rows=match_rows,
         applications=applications, as_of=date.today(), ask_rows=ask_rows,
+        check_rows=check_rows,
     )
 
     if dry_run:
