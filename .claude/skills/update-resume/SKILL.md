@@ -68,6 +68,11 @@ After the canonical DOCX (and its PDF) are correct, the same text must be carrie
    npm run extract:pdf
    ```
 5. `public/llms.txt`, hand-edit the "Current:" line and any "Selected results" header.
+6. `src/data/page-lastmod.json`, the sitemap's lastmod stamps (RC1-829). A change to
+   `resume.ts` changes `/index.md`, so restamp, do not hand-edit:
+   ```
+   npm run stamp:pages
+   ```
 
 Also check `documentation/rag-retrieval.md`, which quotes the employer header as an
 example.
@@ -114,6 +119,7 @@ example.
 - Stage the real targets:
   ```
   git add public/docs/ src/data/resume.ts src/data/resume-prompt.txt \
+          src/data/page-lastmod.json \
           public/llms.txt tests/test_server.py documentation/rag-retrieval.md
   ```
 - Push the branch and open the PR (pre-authorized). Then **stop**: Reid merges.

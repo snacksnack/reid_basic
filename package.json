@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:server": ".venv/bin/pytest tests/test_server.py -v",
-    "extract:projects": "tsx scripts/extract_projects.ts"
+    "extract:projects": "tsx scripts/extract_projects.ts",
+    "stamp:pages": "tsx scripts/stamp_pages.ts"
   },
   "dependencies": {
     "@datadog/browser-rum": "^7.10.0",
