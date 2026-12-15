@@ -3,6 +3,7 @@ import hmac
 import html
 import json
 import logging
+import mimetypes
 import os
 import re
 import threading
@@ -1742,6 +1743,10 @@ LLMS_TXT_LINK = '</llms.txt>; rel="describedby"; type="text/markdown"'
 def _add_llms_link_header(response: Response) -> Response:
     if response.mimetype == "text/html" or request.path.startswith("/api/download/"):
         response.headers.add("Link", LLMS_TXT_LINK)
+    if response.mimetype == "text/html":
+        md_path = _markdown_path_for(request.path)
+        if md_path:
+            response.headers.add("Link", f'<{md_path}>; rel="alternate"; type="text/markdown"')
     return response
 
 
@@ -1881,6 +1886,29 @@ def _set_tag_content(shell: str, selector: str, attr_val: str, content: str) -> 
     )
 
 
+# RC1-828: markdown copies of the pages (/work.md, ...), written into dist/ by
+# scripts/build_markdown.ts with a route map beside them. Missing in dev and
+# tests (no build), which just means no alternate links.
+mimetypes.add_type("text/markdown", ".md")
+MARKDOWN_ROUTES_FILE = BASE_DIR / "dist" / "markdown-routes.json"
+
+
+def _load_markdown_routes() -> dict[str, str]:
+    try:
+        return json.loads(MARKDOWN_ROUTES_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+MARKDOWN_ROUTES = _load_markdown_routes()
+
+
+def _markdown_path_for(path: str) -> str | None:
+    """The markdown copy of an HTML route, or None (/work/ -> /work.md)."""
+    stripped = path.strip("/")
+    return MARKDOWN_ROUTES.get("/" + stripped if stripped else "/")
+
+
 def _inject_route_meta(shell: str, path: str) -> str:
     """Return the SPA shell with social tags rewritten for `path` (RC1-512).
 
@@ -1897,6 +1925,20 @@ def _inject_route_meta(shell: str, path: str) -> str:
         shell,
         count=1,
     )
+    md_path = _markdown_path_for(path)
+    if md_path:
+        # RC1-828: point agents at this route's markdown copy.
+        alternate = (
+            '<link rel="alternate" type="text/markdown" href="'
+            + html.escape(SITE_ORIGIN + md_path, quote=True)
+            + '" />'
+        )
+        shell = re.sub(
+            r'(<link rel="canonical" href="[^"]*" />)',
+            lambda m: m.group(1) + "\n    " + alternate,
+            shell,
+            count=1,
+        )
 
     meta = ROUTE_META.get("/" + path.strip("/") if path.strip("/") else "/")
     if not meta:

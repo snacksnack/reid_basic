@@ -30,7 +30,7 @@ import { pocBenchmarkAgent } from '../data/pocBenchmarkAgent'
 import { customerInstallKit } from '../data/customerInstallKit'
 import { programCopilot } from '../data/programCopilot'
 import { orderIntakeDesk } from '../data/orderIntakeDesk'
-import type { ProjectCardContent } from '../data/projectCard'
+import { WORK_GROUPS as GROUPS, WORK_ROWS, type WorkRow } from '../data/workIndex'
 import './ProjectIndex.css'
 
 // The Projects section as one aligned index (RC1-216): hairline-separated rows,
@@ -42,43 +42,21 @@ import './ProjectIndex.css'
 // RC1-226 moved the full index to its own page at /work and left a three-row
 // teaser on the résumé, so the same component renders in two lengths.
 
-interface Entry {
-  id: string
-  group: GroupId
-  content: ProjectCardContent
+interface Entry extends WorkRow {
   visual: React.ReactNode
-  teaser?: boolean // also shown in the homepage's short index
 }
 
-// RC1-765: the full index reads in four headed groups, TPM work first, then the
-// platform work that backs it, then the customer-engagement (FDE) builds, then
-// the rest. Each heading carries an anchor (/work#engagements) so an
-// application can link straight to the group it is about. The teaser stays a
-// flat three-row list.
-type GroupId = 'programs' | 'platform' | 'engagements' | 'other'
-
-const GROUPS: { id: GroupId; label: string }[] = [
-  { id: 'programs', label: 'Running programs' },
-  { id: 'platform', label: 'Platform and reliability' },
-  { id: 'engagements', label: 'Customer engagements' },
-  { id: 'other', label: 'Other builds' },
-]
-
-// Listed in group order so the source reads in the same order as the page.
-const ENTRIES: Entry[] = [
+// RC1-765 groups and RC1-828 row order live in data/workIndex.ts, shared with
+// the /work.md copy. This file adds only the visuals, keyed by row id.
+const VISUALS: { id: string; visual: React.ReactNode }[] = [
   {
     id: 'launch-planner',
-    group: 'programs',
-    content: launchPlanner,
     visual: <MiniGantt tasks={launchPlanner.gantt} compact />,
-    teaser: true,
   },
   // Program Copilot (RC1-731): the app is behind sign-in, so the screenshot
   // leads as the proof it exists; the what-if below it carries the scheduling claim.
   {
     id: 'program-copilot',
-    group: 'programs',
-    content: programCopilot,
     visual: (
       <>
         <AppShot {...programCopilot.screenshot} />
@@ -88,22 +66,16 @@ const ENTRIES: Entry[] = [
   },
   {
     id: 'automation',
-    group: 'programs',
-    content: automationSuite,
     visual: <MiniStageStrip stages={automationSuite.stages} />,
   },
   // Drift Detector (RC1-765): cross-team dependency slips are a program
   // management problem, so it sits with the planners, not the platform rows.
   {
     id: 'drift',
-    group: 'programs',
-    content: driftDetector,
     visual: <MiniDag chains={driftDetector.chains} />,
   },
   {
     id: 'pr-agent',
-    group: 'platform',
-    content: prReviewAgent,
     visual: (
       <MiniReview
         summary={prReviewAgent.reviewSummary}
@@ -111,26 +83,19 @@ const ENTRIES: Entry[] = [
         verdict={prReviewAgent.verdict}
       />
     ),
-    teaser: true,
   },
   // The harness that measures eight of the systems on this page.
   {
     id: 'agent-evals',
-    group: 'platform',
-    content: agentEvals,
     visual: <MiniTrend series={agentEvals.series} caption={agentEvals.trendCaption} />,
   },
   // Not an agent but the Datadog estate the other rows report into (RC1-410).
   {
     id: 'fleet-obs',
-    group: 'platform',
-    content: fleetObservability,
     visual: <MiniFleet apps={fleetObservability.apps} caption={fleetObservability.fleetCaption} />,
   },
   {
     id: 'incident',
-    group: 'platform',
-    content: incidentSummarizer,
     visual: (
       <MiniFunnel
         sources={incidentSummarizer.sources}
@@ -138,12 +103,9 @@ const ENTRIES: Entry[] = [
         incident={incidentSummarizer.incident}
       />
     ),
-    teaser: true,
   },
   {
     id: 'esp-migration',
-    group: 'engagements',
-    content: espMigrationAgent,
     visual: (
       <MiniReconcile
         checks={espMigrationAgent.checks}
@@ -155,8 +117,6 @@ const ENTRIES: Entry[] = [
   // a measured headline); its fault table reuses the reconciliation visual.
   {
     id: 'order-intake',
-    group: 'engagements',
-    content: orderIntakeDesk,
     visual: (
       <MiniReconcile
         checks={orderIntakeDesk.faults}
@@ -171,8 +131,6 @@ const ENTRIES: Entry[] = [
   // and not a stage of work. The card's own copy says so.
   {
     id: 'compat-lab',
-    group: 'engagements',
-    content: apiCompatibilityLab,
     visual: (
       <MiniBlindspot
         breaks={apiCompatibilityLab.breaks}
@@ -183,8 +141,6 @@ const ENTRIES: Entry[] = [
   // Its headline is a refusal, which is the point of the row (RC1-635).
   {
     id: 'poc-benchmark',
-    group: 'engagements',
-    content: pocBenchmarkAgent,
     visual: (
       <MiniCeiling
         shapes={pocBenchmarkAgent.shapes}
@@ -195,16 +151,12 @@ const ENTRIES: Entry[] = [
   },
   {
     id: 'install-kit',
-    group: 'engagements',
-    content: customerInstallKit,
     visual: (
       <MiniHandoff steps={customerInstallKit.steps} caption={customerInstallKit.handoffCaption} />
     ),
   },
   {
     id: 'job-scout',
-    group: 'other',
-    content: jobSearchAgent,
     visual: (
       <MiniBoard
         roles={jobSearchAgent.roles}
@@ -215,8 +167,6 @@ const ENTRIES: Entry[] = [
   },
   {
     id: 'concert',
-    group: 'other',
-    content: concertIntelligence,
     visual: (
       <MiniScorecard
         show={concertIntelligence.show}
@@ -226,6 +176,12 @@ const ENTRIES: Entry[] = [
     ),
   },
 ]
+
+const ENTRIES: Entry[] = WORK_ROWS.map((row) => {
+  const match = VISUALS.find((v) => v.id === row.id)
+  if (!match) throw new Error(`ProjectIndex: no visual for /work row "${row.id}"`)
+  return { ...row, visual: match.visual }
+})
 
 // The thesis line counts the systems rather than hardcoding a number, so adding
 // an entry can't leave the copy claiming the wrong total. A row carrying a

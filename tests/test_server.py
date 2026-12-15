@@ -1,5 +1,6 @@
 import contextlib
 import json
+import mimetypes
 import os
 
 import pytest
@@ -1512,7 +1513,8 @@ class TestLlmsTxtLinkHeader:
         res = client.head("/api/download/pdf", headers={"User-Agent": "GPTBot/1.0"})
         assert app_module.LLMS_TXT_LINK in res.headers.getlist("Link")
 
-    def test_html_response_carries_link_header(self):
+    def test_html_response_carries_link_header(self, monkeypatch):
+        monkeypatch.setattr(app_module, "MARKDOWN_ROUTES", {})  # no local dist/ influence
         with app_module.app.test_request_context("/work"):
             res = app_module._add_llms_link_header(
                 app_module.Response("<html></html>", mimetype="text/html")
@@ -1525,9 +1527,49 @@ class TestLlmsTxtLinkHeader:
         res = client.post("/api/contact", json={})
         assert "Link" not in res.headers
 
-    def test_existing_link_header_is_kept(self):
+    def test_existing_link_header_is_kept(self, monkeypatch):
+        monkeypatch.setattr(app_module, "MARKDOWN_ROUTES", {})  # no local dist/ influence
         with app_module.app.test_request_context("/"):
             r = app_module.Response("<html></html>", mimetype="text/html")
             r.headers["Link"] = "</a.css>; rel=preload"
             res = app_module._add_llms_link_header(r)
         assert res.headers.getlist("Link") == ["</a.css>; rel=preload", app_module.LLMS_TXT_LINK]
+
+
+class TestMarkdownAlternates:
+    """RC1-828: rel=alternate links to each route's markdown copy."""
+
+    ROUTES = {"/": "/index.md", "/work": "/work.md"}
+    SHELL = (
+        '<head><link rel="canonical" href="https://www.hihelloreid.com/" />'
+        '<meta property="og:url" content="https://www.hihelloreid.com/" /></head>'
+    )
+
+    def test_head_link_for_known_route(self, monkeypatch):
+        monkeypatch.setattr(app_module, "MARKDOWN_ROUTES", self.ROUTES)
+        out = _inject_route_meta(self.SHELL, "work/")
+        assert '<link rel="alternate" type="text/markdown" href="https://www.hihelloreid.com/work.md" />' in out
+
+    def test_root_points_at_index_md(self, monkeypatch):
+        monkeypatch.setattr(app_module, "MARKDOWN_ROUTES", self.ROUTES)
+        assert "https://www.hihelloreid.com/index.md" in _inject_route_meta(self.SHELL, "")
+
+    def test_unknown_route_gets_no_alternate(self, monkeypatch):
+        monkeypatch.setattr(app_module, "MARKDOWN_ROUTES", self.ROUTES)
+        assert 'rel="alternate"' not in _inject_route_meta(self.SHELL, "nope")
+
+    def test_link_header_on_html(self, monkeypatch):
+        monkeypatch.setattr(app_module, "MARKDOWN_ROUTES", self.ROUTES)
+        with app_module.app.test_request_context("/work"):
+            res = app_module._add_llms_link_header(
+                app_module.Response("<html></html>", mimetype="text/html")
+            )
+        assert '</work.md>; rel="alternate"; type="text/markdown"' in res.headers.getlist("Link")
+
+    def test_no_alternate_header_on_downloads(self, monkeypatch, client):
+        monkeypatch.setattr(app_module, "MARKDOWN_ROUTES", self.ROUTES)
+        res = client.get("/api/download/pdf", headers={"User-Agent": "GPTBot/1.0"})
+        assert not any("alternate" in h for h in res.headers.getlist("Link"))
+
+    def test_markdown_mimetype_registered(self):
+        assert mimetypes.guess_type("work.md")[0] == "text/markdown"
