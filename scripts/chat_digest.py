@@ -150,16 +150,24 @@ def build_digest(
     # Per-event classification: each view/download is judged by its own user
     # agent, so an IP that sends both browser and crawler traffic lands in
     # both halves instead of inheriting whichever event came first.
-    human_views = [r for r in view_rows if not vi.is_bot(r.get("user_agent"))]
-    human_downloads = [r for r in download_rows if not vi.is_bot(r.get("user_agent"))]
-    bot_view_rows = [r for r in view_rows if vi.is_bot(r.get("user_agent"))]
-    bot_download_rows = [r for r in download_rows if vi.is_bot(r.get("user_agent"))]
+    # RC1-826: three classes. Agents (AI fetchers acting for a person,
+    # sourcing monitors) get their own section instead of hiding in bots.
+    def _of(rows: list[dict], cls: str) -> list[dict]:
+        return [r for r in rows if vi.classify(r.get("user_agent")) == cls]
+
+    human_views = _of(view_rows, vi.VISITOR_HUMAN)
+    human_downloads = _of(download_rows, vi.VISITOR_HUMAN)
+    agent_view_rows = _of(view_rows, vi.VISITOR_AGENT)
+    agent_download_rows = _of(download_rows, vi.VISITOR_AGENT)
+    bot_view_rows = _of(view_rows, vi.VISITOR_CRAWLER)
+    bot_download_rows = _of(download_rows, vi.VISITOR_CRAWLER)
     bot_views = len(bot_view_rows)
     bot_downloads = len(bot_download_rows)
 
     humans = _visitor_ips(human_views, human_downloads)
+    agents = _visitor_ips(agent_view_rows, agent_download_rows)
     bots = _visitor_ips(bot_view_rows, bot_download_rows)
-    for group in (humans, bots):
+    for group in (humans, agents, bots):
         for ip, v in group.items():
             info = enrichment.get(ip)
             v["info"] = info
@@ -238,6 +246,22 @@ def build_digest(
                 + "\n"
             )
         text += "\n"
+
+    if agents:
+        agent_hits = len(agent_view_rows) + len(agent_download_rows)
+        text += f"AGENTS ({len(agents)} IPs, {agent_hits} hits: AI fetchers and sourcing monitors)\n"
+        text += RULE + "\n"
+        for ip in sorted(agents):
+            v = agents[ip]
+            ua = (v["ua"] or "no user agent")[:90]
+            text += f"* {ip} - {v['where']} - {ua}\n"
+            events = [(r["created_at"], r["path"] or "/") for r in v["views"]]
+            events += [
+                (r["created_at"], f"{r['format'].upper()} download") for r in v["downloads"]
+            ]
+            for when, what in sorted(events):
+                text += f"    {_time(when)}  {what}\n"
+            text += "\n"
 
     match_rows = match_rows or []
     nonself_matches = sum(1 for m in match_rows if m["ip_address"] not in self_ips)
@@ -351,6 +375,8 @@ def build_digest(
     if nonself_matches:
         subject += f", {nonself_matches} match{'es' if nonself_matches != 1 else ''}"
     subject += f" - {today}"
+    if agents:
+        subject += f" (+{len(agent_view_rows) + len(agent_download_rows)} agent hits)"
     if bots:
         subject += f" (+{bot_views + bot_downloads} bot hits)"
     return subject, text

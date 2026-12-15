@@ -32,6 +32,46 @@ class TestIsBot:
         assert not vi.is_bot(CHROME_UA)
 
 
+BASIS_UA = "BasisLabsTalentMonitor/1.0 (public professional page change monitoring)"
+CHATGPT_USER_UA = (
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; "
+    "ChatGPT-User/1.0; +https://openai.com/bot"
+)
+
+
+class TestClassify:
+    """RC1-826: human / crawler / agent."""
+
+    def test_agents(self):
+        for ua in (
+            CHATGPT_USER_UA,
+            BASIS_UA,
+            "Claude-User/1.0",
+            "Mozilla/5.0 (compatible; Perplexity-User/1.0; +https://perplexity.ai/perplexity-user)",
+            "MistralAI-User/1.0",
+            "NewVendor-User/2.3",
+        ):
+            assert vi.classify(ua) == vi.VISITOR_AGENT, ua
+
+    def test_crawlers(self):
+        for ua in ("GPTBot/1.0", "ClaudeBot/1.0", "PerplexityBot/1.0", META_UA, "curl/8.7.1", "", None):
+            assert vi.classify(ua) == vi.VISITOR_CRAWLER, ua
+
+    def test_browsers_are_human(self):
+        assert vi.classify(CHROME_UA) == vi.VISITOR_HUMAN
+        assert vi.classify(IPHONE_UA) == vi.VISITOR_HUMAN
+
+    def test_is_bot_means_crawler_only(self):
+        assert vi.is_bot("GPTBot/1.0")
+        assert not vi.is_bot(CHATGPT_USER_UA)
+        assert not vi.is_bot(BASIS_UA)
+        assert vi.is_agent(BASIS_UA)
+
+    def test_extra_signatures_from_env(self, monkeypatch):
+        monkeypatch.setenv("AGENT_UA_EXTRA", "AcmeRecruitWatch, other")
+        assert vi.classify("AcmeRecruitWatch/0.1") == vi.VISITOR_AGENT
+
+
 class TestIsCrawlerOrg:
     def test_crawler_infrastructure_orgs_match(self):
         assert vi.is_crawler_org("Meta Platforms Ireland Limited")

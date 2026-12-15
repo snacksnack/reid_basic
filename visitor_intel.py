@@ -41,10 +41,33 @@ BOT_UA_SIGNATURES = (
     "meta-externalagent",
     "facebookexternalhit",
     "bingpreview",
-    "chatgpt-user",
     "claude-web",
     "perplexity",
 )
+
+# RC1-826: agents. Checked BEFORE the crawler list, so "ChatGPT-User" or
+# "Perplexity-User" is never filed as a crawler by the generic "bot" or
+# "perplexity" match. Two kinds, both worth an alert:
+# - user-triggered AI fetchers: a person just asked an assistant about the
+#   site (ChatGPT-User, Claude-User, Perplexity-User, MistralAI-User, ...);
+# - company-named sourcing/talent monitors (BasisLabsTalentMonitor).
+# AGENT_UA_EXTRA (comma-separated, env) adds signatures without a deploy.
+AGENT_UA_SIGNATURES = (
+    "chatgpt-user",
+    "claude-user",
+    "perplexity-user",
+    "mistralai-user",
+    "meta-externalfetcher",
+    "talentmonitor",
+    "talent monitor",
+    "sourcing",
+)
+# Generic "<Name>-User/<version>" product tokens used by AI fetchers.
+_AGENT_UA_PATTERN = re.compile(r"\b[a-z0-9.]+-user/")
+
+VISITOR_HUMAN = "human"
+VISITOR_CRAWLER = "crawler"
+VISITOR_AGENT = "agent"
 
 # Owning orgs that run crawl infrastructure. A browser-looking event from one
 # of these is SUSPECTED automation, never proof: these orgs are also
@@ -77,12 +100,37 @@ MAX_LOOKUPS_PER_RUN = 40
 LOOKUP_PAUSE_SECONDS = 1.5
 
 
-def is_bot(user_agent: str | None) -> bool:
-    """True when this event's user agent marks an automated client."""
+def _agent_signatures() -> tuple[str, ...]:
+    extra = tuple(
+        s.strip().lower()
+        for s in os.environ.get("AGENT_UA_EXTRA", "").split(",")
+        if s.strip()
+    )
+    return AGENT_UA_SIGNATURES + extra
+
+
+def classify(user_agent: str | None) -> str:
+    """RC1-826: one event's visitor class from its user agent: human,
+    crawler, or agent. Agent signatures win over crawler ones; an empty user
+    agent is a crawler."""
     ua = (user_agent or "").strip().lower()
     if not ua:
-        return True
-    return any(sig in ua for sig in BOT_UA_SIGNATURES)
+        return VISITOR_CRAWLER
+    if any(sig in ua for sig in _agent_signatures()) or _AGENT_UA_PATTERN.search(ua):
+        return VISITOR_AGENT
+    if any(sig in ua for sig in BOT_UA_SIGNATURES):
+        return VISITOR_CRAWLER
+    return VISITOR_HUMAN
+
+
+def is_bot(user_agent: str | None) -> bool:
+    """True when this event's user agent marks a crawler. Agents are not
+    bots here: they alert and get their own digest section (RC1-826)."""
+    return classify(user_agent) == VISITOR_CRAWLER
+
+
+def is_agent(user_agent: str | None) -> bool:
+    return classify(user_agent) == VISITOR_AGENT
 
 
 def is_crawler_org(org: str | None) -> bool:
