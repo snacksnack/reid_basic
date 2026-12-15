@@ -1449,3 +1449,35 @@ class TestChatProviderSwap:
             ("assistant", "Sure —"),
             ("user", "thanks"),
         ]
+
+
+class TestLlmsTxtLinkHeader:
+    """RC1-824: rel=describedby Link header on HTML pages and resume downloads."""
+
+    def test_download_carries_link_header(self, client):
+        res = client.get("/api/download/pdf", headers={"User-Agent": "GPTBot/1.0"})
+        assert app_module.LLMS_TXT_LINK in res.headers.getlist("Link")
+
+    def test_head_on_download_carries_link_header(self, client):
+        res = client.head("/api/download/pdf", headers={"User-Agent": "GPTBot/1.0"})
+        assert app_module.LLMS_TXT_LINK in res.headers.getlist("Link")
+
+    def test_html_response_carries_link_header(self):
+        with app_module.app.test_request_context("/work"):
+            res = app_module._add_llms_link_header(
+                app_module.Response("<html></html>", mimetype="text/html")
+            )
+        assert res.headers.getlist("Link") == [app_module.LLMS_TXT_LINK]
+
+    def test_only_html_and_download_paths_get_link_header(self, client):
+        res = client.get("/api/download/txt")  # 404 JSON, but a download path
+        assert app_module.LLMS_TXT_LINK in res.headers.getlist("Link")
+        res = client.post("/api/contact", json={})
+        assert "Link" not in res.headers
+
+    def test_existing_link_header_is_kept(self):
+        with app_module.app.test_request_context("/"):
+            r = app_module.Response("<html></html>", mimetype="text/html")
+            r.headers["Link"] = "</a.css>; rel=preload"
+            res = app_module._add_llms_link_header(r)
+        assert res.headers.getlist("Link") == ["</a.css>; rel=preload", app_module.LLMS_TXT_LINK]
