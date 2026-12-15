@@ -43,6 +43,8 @@ download buttons, and the chatbot will disagree:
    `npm run extract:pdf`).
 5. `public/llms.txt` (LLM crawl file).
 6. The employer string in `tests/test_server.py`, if the employer line changed.
+7. `src/data/page-lastmod.json` (sitemap lastmod stamps; regenerate with
+   `npm run stamp:pages`, which also applies to any project data change).
 
 The `update-resume` skill has the full checklist and the gotchas (for example, the
 `npm run update:resume` generator is lossy, so it is used only to preview a diff, not
