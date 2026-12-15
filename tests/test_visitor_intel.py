@@ -1,5 +1,7 @@
 """RC1-684: bot/human classification, device detection, enrichment cache."""
 
+import time
+
 import visitor_intel as vi
 
 META_UA = "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
@@ -99,6 +101,20 @@ class TestAgentKind:
         assert vi.agent_name(BASIS_UA) == "BasisLabsTalentMonitor/1.0"
         assert vi.agent_name(CHATGPT_USER_UA) == "ChatGPT-User/1.0"
         assert vi.agent_name("Mozilla/5.0 (compatible; Perplexity-User/1.0; +https://perplexity.ai)") == "Perplexity-User/1.0"
+
+    def test_name_parse_is_linear_on_hostile_input(self):
+        # CodeQL py/polynomial-redos: long slash-free input must stay fast.
+        hostile = "TalentMonitor " + "A" * 200_000
+        start = time.perf_counter()
+        vi.agent_name(hostile)
+        assert time.perf_counter() - start < 0.5
+
+    def test_product_tokens(self):
+        assert vi._product_tokens("Mozilla/5.0 (compatible; Claude-User/1.0; +https://x)") == [
+            "Mozilla/5.0",
+            "Claude-User/1.0",
+        ]
+        assert vi._product_tokens("no tokens here") == []
 
     def test_labels(self):
         assert vi.agent_label(BASIS_UA) == "sourcing monitor"

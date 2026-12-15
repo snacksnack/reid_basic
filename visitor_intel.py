@@ -70,8 +70,21 @@ ASSISTANT_UA_SIGNATURES = (
 AGENT_UA_SIGNATURES = SOURCING_UA_SIGNATURES + ASSISTANT_UA_SIGNATURES
 # Generic "<Name>-User/<version>" product tokens used by AI fetchers.
 _AGENT_UA_PATTERN = re.compile(r"\b[a-z0-9.]+-user/")
-# Product tokens in a user agent: "BasisLabsTalentMonitor/1.0".
-_PRODUCT_TOKEN = re.compile(r"[A-Za-z][\w.\-]*/[\w.\-]+")
+# Product tokens are parsed without a regex: a user agent is client input, and
+# a findall over "name/version" shapes backtracks quadratically on long
+# slash-free strings (CodeQL py/polynomial-redos). Split, then partition.
+_UA_SEPARATORS = re.compile(r"[\s;()]+")
+MAX_UA_PARSE_CHARS = 512
+
+
+def _product_tokens(user_agent: str) -> list[str]:
+    """"name/version" tokens in a user agent, in order. Linear time."""
+    tokens = []
+    for piece in _UA_SEPARATORS.split(user_agent[:MAX_UA_PARSE_CHARS]):
+        name, sep, version = piece.partition("/")
+        if sep and version and name[:1].isalpha():
+            tokens.append(piece.rstrip(",;"))
+    return tokens
 
 AGENT_KIND_SOURCING = "sourcing"
 AGENT_KIND_ASSISTANT = "assistant"
@@ -183,7 +196,7 @@ def agent_name(user_agent: str | None) -> str | None:
     None for non-agents. Self-reported: any client can send any name."""
     if classify(user_agent) != VISITOR_AGENT:
         return None
-    tokens = _PRODUCT_TOKEN.findall(user_agent or "")
+    tokens = _product_tokens(user_agent or "")
     signatures = _agent_signatures()
     for token in tokens:
         low = token.lower()
