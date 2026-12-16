@@ -15,6 +15,8 @@ psycopg2-binary>=2.9
 python-dotenv>=1.0
 pdfplumber>=0.10
 pytest>=8.0
+# RC1-833: validates /openapi.json against the OpenAPI 3.1 schema in tests.
+openapi-spec-validator>=0.7,<1
 # RC1-468: line coverage for the pytest steps; ddtrace reports it as
 # test.code_coverage.lines_pct.
 pytest-cov>=6.0
