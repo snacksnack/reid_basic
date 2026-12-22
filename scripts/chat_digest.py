@@ -33,6 +33,7 @@ import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -54,6 +55,8 @@ load_dotenv()
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
 RULE = "-" * 40
+# RC1-853: timestamps are stored in UTC and shown in Reid's time zone.
+EASTERN = ZoneInfo("America/New_York")
 # A metro-only match is meaningful while the application is fresh (RC1-687);
 # a src-tag match is specific enough to report at any age in the 90-day window.
 METRO_MATCH_MAX_DAYS = 21
@@ -61,7 +64,7 @@ MAX_CORRELATIONS_PER_VISITOR = 3
 
 
 def _time(dt: datetime) -> str:
-    return dt.strftime("%I:%M:%S %p")
+    return dt.astimezone(EASTERN).strftime("%I:%M:%S %p")
 
 
 # RC1-832: AGENTS section subgroups, in order.
@@ -115,7 +118,7 @@ def _return_flag(hist: dict | None) -> str:
     if not hist or not hist.get("prior_days"):
         return ""
     days = hist["prior_days"]
-    first = hist["first_seen"].strftime("%b %d")
+    first = hist["first_seen"].astimezone(EASTERN).strftime("%b %d")
     noun = "day" if days == 1 else "days"
     return f"returning: seen {days} prior {noun}, first {first}"
 
@@ -275,7 +278,7 @@ def build_digest(
     automated_views = sum(1 for r in human_views if r["ip_address"] in automated)
     automated_downloads = sum(1 for r in human_downloads if r["ip_address"] in automated)
 
-    text = f"Resume Site Digest - {today}\n"
+    text = f"Resume Site Digest - {today}\nAll times are Eastern.\n"
     text += "=" * 60 + "\n\n"
 
     if human_views:
@@ -600,12 +603,12 @@ def run(dry_run: bool = False):
         history: dict[str, dict] = {}
         if night_ips:
             cur.execute(
-                "SELECT ip_address, COUNT(DISTINCT created_at::date) AS prior_days, "
+                "SELECT ip_address, COUNT(DISTINCT (created_at AT TIME ZONE %s)::date) AS prior_days, "
                 "MIN(created_at) AS first_seen "
                 "FROM page_views "
                 "WHERE created_at < NOW() - INTERVAL '24 hours' AND ip_address = ANY(%s) "
                 "GROUP BY ip_address",
-                (night_ips,),
+                (EASTERN.key, night_ips),
             )
             history = {row["ip_address"]: row for row in cur.fetchall()}
 
@@ -640,11 +643,12 @@ def run(dry_run: bool = False):
         print("No activity in the last 24 hours - skipping email.")
         return
 
-    today = datetime.now().strftime("%A, %B %d, %Y")
+    now = datetime.now(EASTERN)
+    today = now.strftime("%A, %B %d, %Y")
     subject, text = build_digest(
         view_rows, download_rows, contact_rows, chat_rows, enrichment, history, today,
         self_ips=vi.self_ips(), match_rows=match_rows,
-        applications=applications, as_of=date.today(), ask_rows=ask_rows,
+        applications=applications, as_of=now.date(), ask_rows=ask_rows,
         check_rows=check_rows, hostnames=hostnames,
     )
 
