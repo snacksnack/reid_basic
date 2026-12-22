@@ -65,7 +65,10 @@ def test_question_returns_plain_text_with_source_link(client, env):
     body = res.get_data(as_text=True)
     assert body.startswith("Reid ran ECS/Fargate")
     assert app_module.ASK_SOURCE_LINE in body
-    assert env.rows[-1] == ["127.0.0.1", "AgentX/1.0", "What AWS has he used?", None, 200, "GET", False]
+    assert env.rows[-1] == [
+        "127.0.0.1", "AgentX/1.0", "What AWS has he used?", None, 200, "GET", False,
+        "Reid ran ECS/Fargate and Lambda in production.",
+    ]
 
 
 def test_question_call_has_no_tools_and_agent_note(client, env):
@@ -125,6 +128,7 @@ def test_model_failure_is_502_and_logged(client, env):
     res = client.get("/api/ask?q=anything")
     assert res.status_code == 502
     assert env.rows[-1][4] == 502
+    assert env.rows[-1][7] is None
 
 
 def test_unconfigured_client_is_503(client, env, monkeypatch):
@@ -153,7 +157,7 @@ def test_head_makes_no_model_call_and_logs_head(client, env, monkeypatch):
     res = client.head("/api/ask?q=anything")
     assert res.status_code == 200
     assert env.fake.calls == []
-    assert env.rows[-1][4:] == [200, "HEAD", False]
+    assert env.rows[-1][4:] == [200, "HEAD", False, None]
 
 
 def test_head_is_exempt_from_the_per_ip_limit(client, env):

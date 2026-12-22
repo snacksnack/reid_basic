@@ -399,6 +399,8 @@ def _init_db():
                 # RC1-845: true when a saved answer was served (no model call,
                 # so the row never counts toward the cap).
                 "ALTER TABLE ask_logs ADD COLUMN IF NOT EXISTS saved BOOLEAN",
+                # RC1-852: the answer text, shown in the nightly digest.
+                "ALTER TABLE ask_logs ADD COLUMN IF NOT EXISTS answer TEXT",
                 # Session summaries — written by scripts/summarize_sessions.py
                 """CREATE TABLE IF NOT EXISTS chat_summaries (
                     id SERIAL PRIMARY KEY,
@@ -1761,11 +1763,13 @@ def ask():
         question = (request.args.get("q") or "").strip()
         role_text = (request.args.get("role") or "").strip()
 
-    def finish(response: Response, *, saved: bool = False) -> Response:
+    def finish(
+        response: Response, *, saved: bool = False, answer_text: str | None = None
+    ) -> Response:
         _db_execute(
             "INSERT INTO ask_logs "
-            "(ip_address, user_agent, question, role_text, status, method, saved) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            "(ip_address, user_agent, question, role_text, status, method, saved, answer) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             [
                 request.remote_addr or "unknown",
                 request.headers.get("User-Agent", ""),
@@ -1774,6 +1778,7 @@ def ask():
                 response.status_code,
                 method,
                 saved,
+                answer_text,
             ],
         )
         return response
@@ -1782,6 +1787,7 @@ def ask():
         return finish(
             Response(f"{text}\n\n{ASK_SOURCE_LINE}\n", mimetype="text/plain"),
             saved=saved,
+            answer_text=text,
         )
 
     def error(message: str, status: int) -> Response:

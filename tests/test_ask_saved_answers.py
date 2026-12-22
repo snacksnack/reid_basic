@@ -81,13 +81,13 @@ def test_saved_question_skips_the_model(client, no_model, entry):
     assert res.mimetype == "text/plain"
     body = res.get_data(as_text=True)
     assert body == f"{entry['answer']}\n\n{app_module.ASK_SOURCE_LINE}\n"
-    assert no_model[-1][2:] == [entry["question"], None, 200, "GET", True]
+    assert no_model[-1][2:] == [entry["question"], None, 200, "GET", True, entry["answer"]]
 
 
 def test_match_ignores_case_and_outer_spaces_and_works_by_post(client, no_model):
     res = client.post("/api/ask", json={"q": "  what does REID do?  "})
     assert res.status_code == 200
-    assert no_model[-1][5:] == ["POST", True]
+    assert no_model[-1][5:7] == ["POST", True]
 
 
 def test_saved_answer_works_without_a_model_client(client, no_model, monkeypatch):

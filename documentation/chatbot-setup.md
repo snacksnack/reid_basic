@@ -314,6 +314,7 @@ Visitors are split into human, agent and crawler by user agent, so a crawler tha
 - Downloads by format
 - Contact form submissions
 - Each chat conversation grouped by session, showing IP address, start time, and the full user/bot exchange
+- Each original `/api/ask` question with the full answer. Hits on our own example links, blank requests, HEAD checks and our own tests are only counted (RC1-852). When testing `/api/ask` by hand, send a user agent that starts with `hihelloreid-test/` so the digest counts it as a test
 
 ### Setup on Heroku
 
