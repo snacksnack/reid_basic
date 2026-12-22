@@ -66,7 +66,9 @@ app.
 
 - Production: `DD_API_KEY` is a Heroku config var on `hihelloreid`. Remove it
   and tracing stops on the next dyno restart.
-- Local: leave it unset. `pytest` runs the no-op path; `tests/test_observability.py`
-  asserts it.
+- Local: leave it unset.
+- Tests: `tests/conftest.py` sets `DD_LLMOBS_ENABLED=false`, because CI holds
+  `DD_API_KEY` for Test Optimization and the key alone would trace fixture chats
+  as production traffic (RC1-847). `tests/test_observability.py` asserts it.
 - Verify: send one chat message on the site, then open LLM Observability,
   filter ml_app `hihelloreid-chat`, and expect a span within a minute.

@@ -4,8 +4,10 @@ Mirrors `pr_agent/app/observability.py` (RC1-322): one enable call at import,
 and every Anthropic `messages.create` in this process becomes an LLM span —
 model, tokens, latency, estimated cost — under the given `ml_app`. Agentless
 on purpose: a Heroku dyno has no Datadog agent daemon, so spans post straight
-to the intake with `DD_API_KEY`. Without the key the call is a no-op, so
-tests, CI and a laptop run identical code.
+to the intake with `DD_API_KEY`. Without the key the call is a no-op.
+`DD_LLMOBS_ENABLED=false` (ddtrace's own switch) also turns it off with the
+key present: CI needs the key for Test Optimization, so tests/conftest.py sets
+the switch to keep fixture chats out of production traces (RC1-847).
 
 The OpenAI client here only serves the resume-embedding index, and the estate
 rule (RC1-331) is anthropic-only patching, so it stays untraced.
@@ -34,6 +36,10 @@ def enable_llm_obs(ml_app: str, *, service: str | None = None) -> bool:
     decline, not an error.
     """
     if LLMObs is None or not os.environ.get("DD_API_KEY"):
+        return False
+    # ddtrace's enable() also honors this switch, but returns None either way;
+    # checking here keeps our return value truthful.
+    if os.environ.get("DD_LLMOBS_ENABLED", "").strip().lower() in ("false", "0"):
         return False
     _restrict_patching_to_anthropic()
     try:

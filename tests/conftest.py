@@ -22,6 +22,10 @@ os.environ["CHAT_PROVIDER"] = ""
 # RC1-476: feature flags are opt-in; blank the opt-in so the unit suite
 # never starts the polling provider.
 os.environ["DD_FEATURE_FLAGS_ENABLED"] = ""
+# RC1-847: CI holds DD_API_KEY for Test Optimization, and that key alone turns
+# chatbot tracing on when app is imported. Switch LLM Observability off so
+# fixture chats never reach the production judges. DD_API_KEY itself stays.
+os.environ["DD_LLMOBS_ENABLED"] = "false"
 
 import pytest
 
