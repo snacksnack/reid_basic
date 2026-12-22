@@ -65,7 +65,7 @@ def test_question_returns_plain_text_with_source_link(client, env):
     body = res.get_data(as_text=True)
     assert body.startswith("Reid ran ECS/Fargate")
     assert app_module.ASK_SOURCE_LINE in body
-    assert env.rows[-1] == ["127.0.0.1", "AgentX/1.0", "What AWS has he used?", None, 200, "GET"]
+    assert env.rows[-1] == ["127.0.0.1", "AgentX/1.0", "What AWS has he used?", None, 200, "GET", False]
 
 
 def test_question_call_has_no_tools_and_agent_note(client, env):
@@ -153,7 +153,7 @@ def test_head_makes_no_model_call_and_logs_head(client, env, monkeypatch):
     res = client.head("/api/ask?q=anything")
     assert res.status_code == 200
     assert env.fake.calls == []
-    assert env.rows[-1][4:] == [200, "HEAD"]
+    assert env.rows[-1][4:] == [200, "HEAD", False]
 
 
 def test_head_is_exempt_from_the_per_ip_limit(client, env):
