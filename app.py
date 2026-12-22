@@ -33,6 +33,7 @@ from observability import (
 )
 from openai import OpenAI
 from scripts.emailer import send_notification_email
+from skill_evidence import skill_evidence, skill_evidence_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import visitor_intel
@@ -497,6 +498,8 @@ PINECONE_INDEX_NAME = os.environ.get("PINECONE_INDEX", "reid-basic-resume")
 # the Cohere path must never be reachable only through a healthy flag service.
 COHERE_RERANK_MODEL = "rerank-v4.0-pro"
 RERANK_FIRST_STAGE_K = 10
+# Project questions often need an overview chunk plus a facet (RC1-479).
+PROJECT_CHUNKS_PER_QUESTION = 6
 
 
 def _rerank_enabled() -> bool:
@@ -808,11 +811,13 @@ def _fallback_text(source: str | None) -> str:
     """Full corpus text for when the vector index cannot answer.
 
     Resume-filtered callers (/match) get the resume alone; the general chat
-    path gets resume + projects so a degraded index still answers project
-    questions — larger prompt, but this is already the degraded mode.
+    path asks for projects, because it always carries the full resume itself
+    (RC1-848) — larger prompt, but this is already the degraded mode.
     """
     if source == "resume":
         return _resume_path.read_text()
+    if source == "project":
+        return _projects_path.read_text()
     return f"{_resume_path.read_text()}\n\n---\n\n{_projects_path.read_text()}"
 
 
@@ -827,7 +832,7 @@ def _retrieve_context(query: str, n_results: int = 3, source: str | None = None)
 
     `source` filters by chunk origin ("resume" or "project", RC1-478): /match
     passes "resume" so the fit card keeps its full-resume-coverage semantics;
-    the chat path passes None and searches the whole corpus.
+    the chat path passes "project" (see _chat_context); None searches both.
 
     With COHERE_RERANK_ENABLED set (RC1-473), the first-stage query widens to
     RERANK_FIRST_STAGE_K candidates and Cohere rerank keeps the best
@@ -843,7 +848,11 @@ def _retrieve_context(query: str, n_results: int = 3, source: str | None = None)
         return _fallback_text(source)
 
     try:
-        cap = len(_resume_chunks_list) if source == "resume" else _corpus_chunk_count
+        resume_count = len(_resume_chunks_list)
+        cap = {
+            "resume": resume_count,
+            "project": _corpus_chunk_count - resume_count,
+        }.get(source, _corpus_chunk_count)
         n = min(n_results, cap) if cap else n_results
         # RC1-473: rerank only where it can narrow. /match retrieves every
         # resume chunk (n == cap), so reranking there would reorder a
@@ -910,6 +919,25 @@ def _retrieve_context(query: str, n_results: int = 3, source: str | None = None)
     except Exception as e:
         logging.error("RAG retrieval error: %s — falling back to full corpus text", e)
         return _fallback_text(source)
+
+
+def _chat_context(query: str) -> str:
+    """What /api/chat and /api/ask know about Reid for one question: the whole
+    resume, computed facts on where each skill is named, and the project
+    write-ups closest to the question (RC1-848).
+
+    Retrieving resume chunks left gaps the model filled by guessing, such as
+    crediting a listed skill to the wrong employer. The resume is about 7 KB,
+    so it is always sent whole. Callers put this same text in the judge's
+    grounding: whatever the model sees, the judge must see.
+    """
+    projects = _retrieve_context(
+        query, n_results=PROJECT_CHUNKS_PER_QUESTION, source="project"
+    )
+    resume = _resume_path.read_text()
+    corpus = (resume, _projects_path.read_text())
+    parts = [resume, skill_evidence(*corpus), projects, skill_evidence_for(query, *corpus)]
+    return "\n\n---\n\n".join(p for p in parts if p)
 
 
 _build_resume_index()
@@ -1369,13 +1397,13 @@ def chat():
         # job description as its query body — that is naturally rich for
         # semantic search, so we retrieve all resume chunks (source-filtered,
         # RC1-478: the fit card judges the resume, not the project corpus) to
-        # guarantee full resume coverage.  For ordinary conversational
-        # messages, top-4 over the whole corpus is enough: most questions
-        # target one area (an employer, a skill, a project) and returning
-        # more chunks adds noise.
+        # guarantee full resume coverage.  Ordinary messages get the full
+        # resume plus the closest project chunks (_chat_context, RC1-848).
         if is_match:
-            retrieval_query = match_body or raw_query
             n_results = len(_resume_chunks_list) if _resume_chunks_list else 10
+            context = _retrieve_context(
+                match_body or raw_query, n_results=n_results, source="resume"
+            )
         else:
             prior_assistant = next(
                 (m.get("content", "") for m in reversed(trimmed)
@@ -1386,15 +1414,7 @@ def chat():
                 retrieval_query = f"{prior_assistant} {raw_query}"
             else:
                 retrieval_query = raw_query
-            # 6 of 48 corpus chunks (RC1-479 bumped from 4-of-10-resume-era):
-            # project questions often need an overview chunk plus a facet.
-            n_results = 6
-
-        context = _retrieve_context(
-            retrieval_query,
-            n_results=n_results,
-            source="resume" if is_match else None,
-        )
+            context = _chat_context(retrieval_query)
 
         system_content = _chat_system_content(context, is_match=is_match)
 
@@ -1683,7 +1703,7 @@ def _fit_card_text(card: dict) -> str:
 
 
 def _ask_answer(question: str) -> str | None:
-    context = _retrieve_context(question, n_results=6)
+    context = _chat_context(question)
     system_content = f"{ASK_AGENT_NOTE}\n\n{_chat_system_content(context)}"
     grounding = (
         f"{_project_catalog_text}\n\n---\n\n{context}"

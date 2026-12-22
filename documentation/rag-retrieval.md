@@ -2,6 +2,19 @@
 
 ## Overview
 
+**Since RC1-848, retrieval covers project write-ups only.** Every `/api/chat` and
+`/api/ask` question gets the full resume (about 7 KB), because retrieving parts
+of it left gaps the model filled by guessing. `app.py → _chat_context()` joins:
+
+1. the full resume;
+2. the skill facts from `skill_evidence.py`: for each technical skill, the
+   employers and projects whose text names it, computed rather than inferred;
+3. the six project chunks closest to the question;
+4. the skill facts again, for just the skills the question names.
+
+The same text goes to the hallucination judge. `/match` still retrieves every
+resume chunk. The rest of this page describes the retrieval mechanism itself.
+
 The chatbot uses **Retrieval-Augmented Generation (RAG)** to answer questions about Reid's background. Instead of loading the full resume text into the system prompt on every request, the application embeds the resume into a hosted vector database (Pinecone) and retrieves only the most relevant sections for each incoming message. The retrieved text is then injected into the system prompt dynamically, giving the model focused, query-relevant context.
 
 This is a deliberate learning exercise — the resume is small enough that full-context injection would work fine. The value here is operational familiarity with the RAG pattern, which is standard practice when working with large corpora (documentation sets, knowledge bases, codebases) where you cannot fit everything into a single prompt.
