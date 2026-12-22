@@ -153,7 +153,7 @@ def main() -> int:
     print(f"{len(questions)} golden questions; arms run sequentially")
 
     # Retrieval once per question: both arms answer over the same context.
-    contexts = [app._retrieve_context(q, n_results=6) for q in questions]
+    contexts = [app._chat_context(q) for q in questions]
     prompts = [app._chat_system_content(c) for c in contexts]
     groundings = [
         f"{app._project_catalog_text}\n\n---\n\n{c}"
