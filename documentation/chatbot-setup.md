@@ -306,7 +306,7 @@ The system prompt in `app.py` is built from two text files at startup. If you up
 
 A script (`scripts/chat_digest.py`) queries Postgres for the last 24 hours of site activity and emails you a summary. If there were no activity, it skips the email.
 
-Visitors are split into human, agent and crawler by user agent, so a crawler that claims to be Chrome counts as human. The digest labels such a visitor "likely automated", with the reason, when it reads two or more of robots.txt, sitemap.xml, llms.txt, llms-full.txt and openapi.json within a minute, or when its IP's hostname belongs to a cloud host (RC1-846). The view and download counts show how many are likely automated. It is a label only: nobody is hidden, alerts still fire, and the stored `visitor_class` is unchanged. A person browsing through a VPN on a cloud server gets the label too.
+Visitors are split into human, agent and crawler by user agent, so a crawler that claims to be Chrome counts as human. The digest labels such a visitor "likely automated", with the reason, when it reads two or more of robots.txt, sitemap.xml, llms.txt, llms-full.txt and openapi.json within a minute, or when its IP's hostname belongs to a cloud host or to Googlebot (RC1-846). The view and download counts show how many are likely automated. It is a label only: nobody is hidden, alerts still fire, and the stored `visitor_class` is unchanged. A person browsing through a VPN on a cloud server gets the label too. Company and location lookups are capped per run, so people are looked up first, then agents, then crawlers.
 
 ### What the email contains
 
