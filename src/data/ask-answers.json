@@ -1,0 +1,13 @@
+{
+  "approved_corpus_sha256": "60e167f1119d02d752d83971d803989decf3d22133610bcdb2eea68aebbfceaa",
+  "answers": [
+    {
+      "question": "What does Reid do?",
+      "answer": "Reid Collins is a Senior Technical Program Manager and Platform Engineer in Brooklyn, NY. He runs technical programs across engineering teams, and he writes code.\n\nAt Zeta Global (which acquired Marigold in 2025), he moved 15 teams from on-prem Jira to Jira Cloud, led a zero-downtime migration from Oracle to MySQL, and led onboarding of more than 100 clients to a machine learning platform. He also built an AI system there that summarizes production incidents.\n\nHe builds and runs AI agents too, including one that reviews pull requests and one that drafts delivery plans for a person to approve. See them at https://www.hihelloreid.com/work\n\nReid is open to Senior Technical Program Manager, Technical Solutions, and Delivery Lead roles. Contact: hire.reid.collins@gmail.com"
+    },
+    {
+      "question": "What AWS services has Reid run in production?",
+      "answer": "At Zeta Global (which acquired Marigold in 2025), Reid worked with these AWS services in production:\n\n- ECS/Fargate: a containerized API proxy that sustained 400,000 messages an hour\n- Lambda, SQS, EventBridge and SageMaker: the serverless platform behind three production machine learning models\n- S3 and Athena: nightly data pipelines\n- DynamoDB: a service that tracks model runs, and an AI incident summarizer\n- CloudWatch: alarms that feed the incident summarizer\n- AWS SAM: used for the data pipelines and the incident summarizer\n\nHe is an AWS Certified Solutions Architect - Associate."
+    }
+  ]
+}

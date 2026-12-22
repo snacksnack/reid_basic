@@ -393,6 +393,9 @@ def _init_db():
                     created_at TIMESTAMPTZ DEFAULT NOW())""",
                 # RC1-830: request method (HEAD rows never count toward the cap).
                 "ALTER TABLE ask_logs ADD COLUMN IF NOT EXISTS method TEXT",
+                # RC1-845: true when a saved answer was served (no model call,
+                # so the row never counts toward the cap).
+                "ALTER TABLE ask_logs ADD COLUMN IF NOT EXISTS saved BOOLEAN",
                 # Session summaries — written by scripts/summarize_sessions.py
                 """CREATE TABLE IF NOT EXISTS chat_summaries (
                     id SERIAL PRIMARY KEY,
@@ -1621,6 +1624,22 @@ ASK_AGENT_NOTE = (
 )
 
 
+def _ask_key(question: str) -> str:
+    return question.strip().casefold()
+
+
+# RC1-845: the /api/ask links we publish (index.html, llms.txt) are followed by
+# crawlers all day, so their answers are saved text Reid approved, not model
+# calls. tests/test_ask_saved_answers.py fails when a published link has no
+# saved answer, or when the corpus changed since the answers were approved.
+ASK_SAVED_ANSWERS: dict[str, str] = {
+    _ask_key(entry["question"]): entry["answer"]
+    for entry in json.loads(
+        (BASE_DIR / "src" / "data" / "ask-answers.json").read_text(encoding="utf-8")
+    )["answers"]
+}
+
+
 def _ask_model_calls_last_24h() -> int | None:
     """Model calls in the rolling 24 hours, or None when the count can't be
     read. The caller fails closed on None: no DB, no spend."""
@@ -1633,7 +1652,8 @@ def _ask_model_calls_last_24h() -> int | None:
             cur.execute(
                 "SELECT COUNT(*) FROM ask_logs "
                 "WHERE created_at > NOW() - INTERVAL '24 hours' "
-                "AND status IN (200, 502) AND (method IS NULL OR method <> 'HEAD')"
+                "AND status IN (200, 502) AND (method IS NULL OR method <> 'HEAD') "
+                "AND saved IS NOT TRUE"
             )
             row = cur.fetchone()
             return int(row[0]) if row else 0
@@ -1719,10 +1739,11 @@ def ask():
         question = (request.args.get("q") or "").strip()
         role_text = (request.args.get("role") or "").strip()
 
-    def finish(response: Response) -> Response:
+    def finish(response: Response, *, saved: bool = False) -> Response:
         _db_execute(
-            "INSERT INTO ask_logs (ip_address, user_agent, question, role_text, status, method) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
+            "INSERT INTO ask_logs "
+            "(ip_address, user_agent, question, role_text, status, method, saved) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
             [
                 request.remote_addr or "unknown",
                 request.headers.get("User-Agent", ""),
@@ -1730,9 +1751,16 @@ def ask():
                 role_text[:MATCH_MAX_CHARS] or None,
                 response.status_code,
                 method,
+                saved,
             ],
         )
         return response
+
+    def answer(text: str, *, saved: bool = False) -> Response:
+        return finish(
+            Response(f"{text}\n\n{ASK_SOURCE_LINE}\n", mimetype="text/plain"),
+            saved=saved,
+        )
 
     def error(message: str, status: int) -> Response:
         response = jsonify({"error": message})
@@ -1757,6 +1785,13 @@ def ask():
         return error(f"q is limited to {ASK_MAX_QUESTION_CHARS} characters", 400)
     if len(role_text) > MATCH_MAX_CHARS:
         return error(f"role is limited to {MATCH_MAX_CHARS} characters", 400)
+
+    # RC1-845: before the model and cap checks, so a saved answer costs nothing
+    # and still works when either is unavailable. role wins over q, as below.
+    saved_answer = None if role_text else ASK_SAVED_ANSWERS.get(_ask_key(question))
+    if saved_answer:
+        return answer(saved_answer, saved=True)
+
     if not anthropic_client:
         return error("Ask is not configured", 503)
 
@@ -1774,9 +1809,7 @@ def ask():
     if not text:
         return error("Failed to generate an answer", 502)
 
-    return finish(
-        Response(f"{text}\n\n{ASK_SOURCE_LINE}\n", mimetype="text/plain")
-    )
+    return answer(text)
 
 
 # ---------------------------------------------------------------------------
