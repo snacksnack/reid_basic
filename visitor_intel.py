@@ -268,8 +268,10 @@ def fetch_ip_info(ip: str) -> dict | None:
 def enrich_ips(ips, cur, fetch=fetch_ip_info, pause=time.sleep) -> dict:
     """Map each IP to cached {org, city, region, country}, looking up and
     caching the ones not seen before. Lookup failures are not cached (so they
-    retry another night) and the IP simply has no entry in the result."""
-    wanted = sorted({ip for ip in ips if ip and _is_lookupable(ip)})
+    retry another night) and the IP simply has no entry in the result. IPs are
+    looked up in the order given, so the caller decides who gets the capped
+    lookups on a busy night."""
+    wanted = [ip for ip in dict.fromkeys(ips) if ip and _is_lookupable(ip)]
     if not wanted:
         return {}
 
@@ -320,6 +322,9 @@ CLOUD_HOST_SUFFIXES = (
     ".your-server.de",  # Hetzner
     ".scw.cloud",  # Scaleway
 )
+# Googlebot renders pages with a phone user agent that does not name itself.
+# Google's offices do not use this domain.
+SEARCH_CRAWLER_HOST_SUFFIX = ".googlebot.com"
 REVERSE_DNS_WORKERS = 8
 # h_errno values meaning "this address has no name", as opposed to a resolver
 # that did not answer: HOST_NOT_FOUND and NO_DATA.
@@ -386,6 +391,8 @@ def automation_reasons(views: list[dict], hostname: str | None) -> list[str]:
         reasons.append(f"read {burst} machine files within a minute")
     if hostname and hostname.endswith(CLOUD_HOST_SUFFIXES):
         reasons.append(f"cloud server {hostname}")
+    elif hostname and hostname.endswith(SEARCH_CRAWLER_HOST_SUFFIX):
+        reasons.append(f"search crawler {hostname}")
     return reasons
 
 

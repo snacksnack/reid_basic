@@ -314,6 +314,10 @@ class TestAutomationReasons:
     def test_cloud_hostname(self, hostname):
         assert vi.automation_reasons([], hostname) == [f"cloud server {hostname}"]
 
+    def test_googlebot_hostname(self):
+        hostname = "crawl-66-249-79-2.googlebot.com"
+        assert vi.automation_reasons([], hostname) == [f"search crawler {hostname}"]
+
     @pytest.mark.parametrize("hostname", [
         "", None, "nyc-office.google.com", "pool-1.nycmny.fios.verizon.net",
         "compute.amazonaws.com.example.net",

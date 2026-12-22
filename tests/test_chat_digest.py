@@ -2,7 +2,8 @@
 
 from datetime import date, datetime
 
-from scripts.chat_digest import MAX_CHECK_LINES, build_digest
+import visitor_intel as vi
+from scripts.chat_digest import MAX_CHECK_LINES, _lookup_order, build_digest
 
 META_UA = "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
 CHROME_UA = (
@@ -490,3 +491,36 @@ class TestLikelyAutomated:
         line = self._line(text, CLOUD_IP)
         assert "machine files" in line
         assert "cloud server" not in line
+
+
+class TestLookupOrder:
+    """People get the capped company and location lookups before crawlers."""
+
+    def test_people_then_agents_then_crawlers(self):
+        order = _lookup_order(
+            [{"ip_address": "99.0.0.1"}],
+            [view("1.0.0.1", "/", t(1, 0), ua=META_UA),
+             view("50.0.0.1", "/", t(1, 0), ua="ChatGPT-User/1.0"),
+             view("98.0.0.1", "/", t(1, 0)),
+             view("97.0.0.1", "/", t(1, 0), ua=META_UA),
+             view("97.0.0.1", "/", t(2, 0))],
+            [view("2.0.0.1", "/", t(1, 0), ua=META_UA)],
+        )
+        assert order == ["97.0.0.1", "98.0.0.1", "99.0.0.1", "50.0.0.1", "1.0.0.1", "2.0.0.1"]
+
+    def test_a_person_is_looked_up_when_crawlers_alone_exceed_the_cap(self):
+        class Cursor:
+            def execute(self, query, params=None):
+                pass
+
+            def fetchall(self):
+                return []
+
+        crawlers = [view(f"5.9.0.{i}", "/", t(1, 0), ua=META_UA)
+                    for i in range(1, vi.MAX_LOOKUPS_PER_RUN + 5)]
+        found = vi.enrich_ips(
+            _lookup_order([], [*crawlers, view("98.0.0.1", "/", t(1, 0))], []), Cursor(),
+            fetch=lambda ip: ENRICHMENT[HUMAN_IP], pause=lambda s: None,
+        )
+        assert "98.0.0.1" in found
+        assert len(found) == vi.MAX_LOOKUPS_PER_RUN

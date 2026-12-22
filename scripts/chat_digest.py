@@ -94,6 +94,19 @@ def _split(total: int, automated: int) -> str:
     return f" ({automated} likely automated, {total - automated} other)" if automated else ""
 
 
+def _lookup_order(
+    chat_rows: list[dict], visit_rows: list[dict], check_rows: list[dict]
+) -> list[str]:
+    """The night's IPs, people first: lookups are capped per run, and a busy
+    crawler night must not use them up before a recruiter's IP is reached."""
+    rank = {vi.VISITOR_HUMAN: 0, vi.VISITOR_AGENT: 1, vi.VISITOR_CRAWLER: 2}
+    best = {r["ip_address"]: 0 for r in chat_rows}
+    for r in [*visit_rows, *check_rows]:
+        ip, r_rank = r["ip_address"], rank[vi.classify(r.get("user_agent"))]
+        best[ip] = min(best.get(ip, r_rank), r_rank)
+    return sorted(best, key=lambda ip: (best[ip], ip))
+
+
 def _return_flag(hist: dict | None) -> str:
     if not hist or not hist.get("prior_days"):
         return ""
@@ -514,12 +527,7 @@ def run(dry_run: bool = False):
         )
         match_rows = cur.fetchall()
 
-        night_ips = sorted(
-            {r["ip_address"] for r in view_rows}
-            | {r["ip_address"] for r in download_rows}
-            | {r["ip_address"] for r in chat_rows}
-            | {r["ip_address"] for r in check_rows}
-        )
+        night_ips = _lookup_order(chat_rows, [*view_rows, *download_rows], check_rows)
 
         enrichment = {}
         try:
