@@ -5,6 +5,9 @@ must go through it without side effects."""
 import contextlib
 import os
 
+import pytest
+
+import app  # noqa: F401 - runs the real enable call at import
 import observability
 
 
@@ -34,8 +37,27 @@ def test_declines_without_ddtrace(monkeypatch):
     assert observability.enable_llm_obs("hihelloreid-chat") is False
 
 
+def test_the_suite_never_traces():
+    """RC1-847: CI holds DD_API_KEY for Test Optimization. That key alone
+    used to turn tracing on when app was imported, so fixture chats were
+    judged as production traffic. Importing app must leave tracing off."""
+    assert os.environ["DD_LLMOBS_ENABLED"] == "false"
+    assert observability.LLMObs is None or not observability.LLMObs.enabled
+
+
+@pytest.mark.parametrize("value", ["false", "0", "False"])
+def test_declines_when_switched_off_even_with_a_key(monkeypatch, value):
+    monkeypatch.setenv("DD_API_KEY", "k")
+    monkeypatch.setenv("DD_LLMOBS_ENABLED", value)
+    fake = FakeLLMObs()
+    monkeypatch.setattr(observability, "LLMObs", fake)
+    assert observability.enable_llm_obs("hihelloreid-chat") is False
+    assert fake.enabled_with is None
+
+
 def test_enables_agentless_with_key(monkeypatch):
     monkeypatch.setenv("DD_API_KEY", "k")
+    monkeypatch.delenv("DD_LLMOBS_ENABLED")
     monkeypatch.delenv("DD_SITE", raising=False)
     fake = FakeLLMObs()
     monkeypatch.setattr(observability, "LLMObs", fake)
@@ -49,6 +71,7 @@ def test_enables_agentless_with_key(monkeypatch):
 def test_declines_instead_of_raising_when_patching_crashes(monkeypatch, capsys):
     """RC1-331: an integration patch failure must not crash the dyno boot."""
     monkeypatch.setenv("DD_API_KEY", "k")
+    monkeypatch.delenv("DD_LLMOBS_ENABLED")
     monkeypatch.setattr(observability, "_llm_integration_modules", tuple)
 
     class CrashingLLMObs(FakeLLMObs):
@@ -64,6 +87,7 @@ def test_non_anthropic_integrations_are_defaulted_off(monkeypatch):
     """RC1-331: the estate is Anthropic-only; the OpenAI embeddings client
     in app.py must not get patched either."""
     monkeypatch.setenv("DD_API_KEY", "k")
+    monkeypatch.delenv("DD_LLMOBS_ENABLED")
     monkeypatch.setattr(
         observability,
         "_llm_integration_modules",
