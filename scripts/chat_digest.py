@@ -30,7 +30,7 @@ Usage (Heroku Scheduler):
 import json
 import os
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime
 from pathlib import Path
 
@@ -73,6 +73,10 @@ AGENT_GROUPS = (
 
 # The checks section lists at most this many lines; the rest are counted.
 MAX_CHECK_LINES = 40
+# RC1-852: our own /api/ask tests send this user agent, so the digest counts
+# them instead of showing them as agent questions.
+ASK_TEST_AGENT_PREFIX = "hihelloreid-test/"
+MAX_ROLE_CHARS_SHOWN = 500
 
 
 def _visitor_ips(view_rows: list[dict], download_rows: list[dict]) -> dict[str, dict]:
@@ -154,6 +158,62 @@ def _correlations(src_tags, info: dict | None, applications, as_of: date | None)
         )
     found.sort(key=lambda pair: pair[0])
     return [line for _, line in found[:MAX_CORRELATIONS_PER_VISITOR]]
+
+
+def _ask_kind(row: dict, self_ips: frozenset[str]) -> str:
+    """The summary bucket of an /api/ask request; "" for an original question."""
+    agent = (row.get("user_agent") or "").lower()
+    if row["ip_address"] in self_ips or agent.startswith(ASK_TEST_AGENT_PREFIX):
+        return "our own tests"
+    if row.get("method") == "HEAD":
+        return "HEAD checks"
+    if row.get("saved"):
+        return "followed our example links"
+    if not row.get("question") and not row.get("role_text"):
+        return "blank"
+    return ""
+
+
+def _ask_section(
+    ask_rows: list[dict], enrichment: dict[str, dict], self_ips: frozenset[str]
+) -> str:
+    """RC1-852: each original /api/ask question with its answer in full; every
+    other request is only counted, so a real question stands out."""
+    text = f"AGENT ASK API ({len(ask_rows)})\n" + RULE + "\n"
+    folded: Counter[str] = Counter()
+    original: list[dict] = []
+    for row in ask_rows:
+        kind = _ask_kind(row, self_ips)
+        if kind:
+            folded[kind] += 1
+        else:
+            original.append(row)
+
+    text += f"  Original questions: {len(original)}\n"
+    if folded:
+        counts = ", ".join(f"{n} {kind}" for kind, n in folded.most_common())
+        text += f"  Not shown: {counts}\n"
+    text += "\n"
+
+    for row in original:
+        where = vi.location_line(enrichment.get(row["ip_address"]))
+        text += f"{_time(row['created_at'])} - {row['ip_address']}"
+        text += (f" - {where}" if where else "") + f" - {row['status']}\n"
+        text += f"Agent: {(row.get('user_agent') or 'no user agent')[:150]}\n"
+        role = row.get("role_text")
+        if role:
+            cut = "..." if len(role) > MAX_ROLE_CHARS_SHOWN else ""
+            asked = f"Role fit ({len(role)} chars): {role[:MAX_ROLE_CHARS_SHOWN]}{cut}"
+        else:
+            asked = row["question"]
+        if row.get("answer"):
+            answer = row["answer"]
+        elif row["status"] == 200:
+            answer = "(answer not recorded)"
+        else:
+            answer = f"(no answer: status {row['status']})"
+        text += f"  [USER] {asked}\n\n  [BOT] {answer}\n\n"
+    return text
 
 
 def build_digest(
@@ -392,21 +452,7 @@ def build_digest(
         text += "\n"
 
     if ask_rows:
-        # RC1-825: GET /api/ask, the agent endpoint. One line per request.
-        text += f"AGENT ASK API ({len(ask_rows)})\n"
-        text += RULE + "\n"
-        for a in ask_rows:
-            asked = (
-                f"role fit ({len(a['role_text'])} chars)"
-                if a.get("role_text")
-                else (a.get("question") or "")[:120]
-            )
-            ua = (a.get("user_agent") or "no user agent")[:70]
-            text += (
-                f"  {_time(a['created_at'])} - {a['ip_address']} - {a['status']} - "
-                f"{asked} - {ua}\n"
-            )
-        text += "\n"
+        text += _ask_section(ask_rows, enrichment, self_ips)
 
     if contact_rows:
         text += f"CONTACT SUBMISSIONS ({len(contact_rows)})\n"
@@ -578,7 +624,8 @@ def run(dry_run: bool = False):
         ask_rows: list[dict] = []
         try:
             cur.execute(
-                "SELECT ip_address, user_agent, question, role_text, status, created_at "
+                "SELECT ip_address, user_agent, question, role_text, status, method, "
+                "saved, answer, created_at "
                 "FROM ask_logs WHERE created_at >= NOW() - INTERVAL '24 hours' "
                 "ORDER BY created_at"
             )

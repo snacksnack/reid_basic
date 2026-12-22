@@ -334,15 +334,58 @@ class TestUnknownIp:
 class TestAskSection:
     """RC1-825: /api/ask requests get their own digest section."""
 
-    def test_ask_rows_listed(self):
-        rows = [
-            {"ip_address": HUMAN_IP, "user_agent": "AgentX/1.0", "question": "AWS?", "role_text": None, "status": 200, "created_at": t(9, 0)},
-            {"ip_address": HUMAN_IP, "user_agent": "AgentX/1.0", "question": None, "role_text": "x" * 40, "status": 429, "created_at": t(9, 5)},
-        ]
-        _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY, ask_rows=rows)
-        section = text.split("AGENT ASK API (2)")[1]
-        assert "200 - AWS? - AgentX/1.0" in section
-        assert "429 - role fit (40 chars)" in section
+    @staticmethod
+    def ask(question="AWS?", status=200, answer=None, **extra) -> dict:
+        return {
+            "ip_address": HUMAN_IP, "user_agent": "AgentX/1.0", "question": question,
+            "role_text": None, "status": status, "method": "GET", "saved": False,
+            "answer": answer, "created_at": t(9, 0), **extra,
+        }
+
+    @staticmethod
+    def section(rows, **kwargs) -> str:
+        _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY, ask_rows=rows, **kwargs)
+        return text.split("AGENT ASK API")[1]
+
+    def test_original_question_shows_the_whole_thread(self):
+        question, answer = "q" * 400, "First line.\n\n- " + "a" * 900
+        section = self.section([self.ask(question, answer=answer)])
+        assert section.startswith(" (1)")
+        assert "Original questions: 1\n" in section
+        assert "Agent: AgentX/1.0" in section
+        assert f"  [USER] {question}\n\n  [BOT] {answer}\n" in section
+        assert "Not shown" not in section
+
+    def test_other_requests_are_only_counted(self):
+        section = self.section(
+            [
+                self.ask("What does Reid do?", saved=True, answer="Saved text"),
+                self.ask("What does Reid do?", saved=True, answer="Saved text"),
+                self.ask(None, status=400),
+                self.ask("AWS?", method="HEAD"),
+                self.ask("Own test", user_agent="hihelloreid-test/1.0 (bot)"),
+                self.ask("From home", ip_address="198.51.100.77"),
+            ],
+            self_ips=frozenset({"198.51.100.77"}),
+        )
+        assert section.startswith(" (6)")
+        assert "Original questions: 0\n" in section
+        assert (
+            "Not shown: 2 followed our example links, 2 our own tests, 1 blank, 1 HEAD checks"
+            in section
+        )
+        assert "[USER]" not in section and "Saved text" not in section
+
+    def test_question_without_an_answer_is_still_shown(self):
+        section = self.section([self.ask("Okta?", status=429), self.ask("Old row")])
+        assert "[USER] Okta?\n\n  [BOT] (no answer: status 429)" in section
+        assert "[USER] Old row\n\n  [BOT] (answer not recorded)" in section
+
+    def test_role_text_is_shortened_but_its_answer_is_not(self):
+        row = self.ask(None, role_text="r" * 900, answer="Role fit: Strong " + "s" * 900)
+        section = self.section([row])
+        assert f"[USER] Role fit (900 chars): {'r' * 500}...\n" in section
+        assert "s" * 900 in section
 
     def test_no_section_without_rows(self):
         _, text = build_digest([], [], [], [], ENRICHMENT, {}, TODAY)
