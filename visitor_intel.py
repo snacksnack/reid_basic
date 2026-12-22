@@ -6,7 +6,8 @@ digest script, never in the request path; failures degrade to the bare IP.
 
 Classification is per event and user-agent based. The owning org never flips
 an event to bot on its own (a recruiter on a corporate network must stay
-visible); is_crawler_org() only marks a visitor as suspected automation.
+visible); is_crawler_org() only marks a visitor as suspected automation, and
+automation_reasons() (RC1-846) only labels one as likely automated.
 """
 
 import ipaddress
@@ -14,8 +15,10 @@ import json
 import logging
 import os
 import re
+import socket
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 # User-agent substrings that mark automated clients. Matched lowercase.
 # "bot"/"crawl"/"spider" cover most named crawlers (Googlebot, bingbot,
@@ -299,6 +302,91 @@ def enrich_ips(ips, cur, fetch=fetch_ip_info, pause=time.sleep) -> dict:
             (ip, info["org"], info["city"], info["region"], info["country"]),
         )
     return found
+
+
+# RC1-846: a crawler that claims to be Chrome classifies as human. Two signals
+# label it "likely automated" in the digest: reading several files only software
+# reads, and a cloud server's hostname. The IP lookup's org is not one of them:
+# it says "Google LLC" for a Google Cloud server and a Google office alike.
+MACHINE_FILES = frozenset(
+    ("/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt", "/openapi.json")
+)
+MACHINE_FILE_WINDOW_SECONDS = 60
+CLOUD_HOST_SUFFIXES = (
+    ".bc.googleusercontent.com",
+    ".compute.amazonaws.com",
+    ".compute-1.amazonaws.com",
+    ".cloudapp.azure.com",
+    ".your-server.de",  # Hetzner
+    ".scw.cloud",  # Scaleway
+)
+REVERSE_DNS_WORKERS = 8
+# h_errno values meaning "this address has no name", as opposed to a resolver
+# that did not answer: HOST_NOT_FOUND and NO_DATA.
+_NO_HOSTNAME_ERRNOS = (1, 4)
+
+
+def reverse_dns(ip: str) -> str | None:
+    """The IP's hostname, "" when it has none, None when the lookup failed."""
+    try:
+        return socket.gethostbyaddr(ip)[0].lower()
+    except socket.herror as e:
+        return "" if e.errno in _NO_HOSTNAME_ERRNOS else None
+    except OSError as e:
+        logging.error("Reverse DNS failed for %s: %s", ip, e)
+        return None
+
+
+def resolve_hostnames(ips, cur, lookup=reverse_dns) -> dict[str, str]:
+    """Map each IP to its hostname, cached on its ip_enrichment row. Digest
+    job only, never while serving a request. Run after enrich_ips: an IP with
+    no row there yet is looked up again the next night. A failed lookup is
+    neither cached nor returned."""
+    wanted = sorted({ip for ip in ips if ip and _is_lookupable(ip)})
+    if not wanted:
+        return {}
+    cur.execute(
+        "SELECT ip, hostname FROM ip_enrichment WHERE ip = ANY(%s) AND hostname IS NOT NULL",
+        (wanted,),
+    )
+    found = {row["ip"]: row["hostname"] for row in cur.fetchall()}
+    missing = [ip for ip in wanted if ip not in found]
+    with ThreadPoolExecutor(REVERSE_DNS_WORKERS) as pool:
+        looked_up = dict(zip(missing, pool.map(lookup, missing)))
+    for ip, hostname in looked_up.items():
+        if hostname is None:
+            continue
+        found[ip] = hostname
+        cur.execute("UPDATE ip_enrichment SET hostname = %s WHERE ip = %s", (hostname, ip))
+    return found
+
+
+def _machine_file_burst(views: list[dict]) -> int:
+    """The most distinct machine files requested within any one minute."""
+    hits = sorted((v["created_at"], v["path"]) for v in views if v["path"] in MACHINE_FILES)
+    return max(
+        (
+            len({
+                path for when, path in hits[i:]
+                if (when - start).total_seconds() <= MACHINE_FILE_WINDOW_SECONDS
+            })
+            for i, (start, _) in enumerate(hits)
+        ),
+        default=0,
+    )
+
+
+def automation_reasons(views: list[dict], hostname: str | None) -> list[str]:
+    """RC1-846: why a visitor whose user agent says human is likely automated;
+    empty when nothing suggests it. For labeling only, never for hiding a
+    visitor, suppressing an alert, or changing the stored visitor_class."""
+    reasons = []
+    burst = _machine_file_burst(views)
+    if burst >= 2:
+        reasons.append(f"read {burst} machine files within a minute")
+    if hostname and hostname.endswith(CLOUD_HOST_SUFFIXES):
+        reasons.append(f"cloud server {hostname}")
+    return reasons
 
 
 # Metro aliases so a visitor's enriched city and an application's office

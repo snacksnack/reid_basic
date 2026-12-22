@@ -1,6 +1,10 @@
 """RC1-684: bot/human classification, device detection, enrichment cache."""
 
+import socket
 import time
+from datetime import datetime, timedelta
+
+import pytest
 
 import visitor_intel as vi
 
@@ -280,3 +284,79 @@ class TestLocationLine:
     def test_empty_when_unknown(self):
         assert vi.location_line(None) == ""
         assert vi.location_line({"org": "", "city": "", "region": "", "country": ""}) == ""
+
+
+class TestAutomationReasons:
+    def _views(self, *hits):
+        return [
+            {"path": p, "created_at": datetime(2026, 12, 21, 22, 18) + timedelta(seconds=s)}
+            for p, s in hits
+        ]
+
+    def test_two_machine_files_a_minute_apart(self):
+        assert vi.automation_reasons(self._views(("/robots.txt", 0), ("/llms.txt", 60)), "")
+
+    def test_two_machine_files_further_apart(self):
+        assert not vi.automation_reasons(self._views(("/robots.txt", 0), ("/llms.txt", 61)), "")
+
+    def test_one_machine_file_read_twice(self):
+        assert not vi.automation_reasons(self._views(("/llms.txt", 0), ("/llms.txt", 5)), "")
+
+    def test_burst_after_a_quiet_start(self):
+        views = self._views(("/robots.txt", 0), ("/llms.txt", 600), ("/openapi.json", 610))
+        assert vi.automation_reasons(views, None) == ["read 2 machine files within a minute"]
+
+    @pytest.mark.parametrize("hostname", [
+        "133.81.210.35.bc.googleusercontent.com",
+        "ec2-3-1-2-3.eu-west-1.compute.amazonaws.com",
+        "ec2-3-1-2-3.compute-1.amazonaws.com",
+    ])
+    def test_cloud_hostname(self, hostname):
+        assert vi.automation_reasons([], hostname) == [f"cloud server {hostname}"]
+
+    @pytest.mark.parametrize("hostname", [
+        "", None, "nyc-office.google.com", "pool-1.nycmny.fios.verizon.net",
+        "compute.amazonaws.com.example.net",
+    ])
+    def test_other_hostname(self, hostname):
+        assert vi.automation_reasons([], hostname) == []
+
+
+class TestReverseDns:
+    def _raise(self, monkeypatch, error):
+        def gethostbyaddr(ip):
+            raise error
+        monkeypatch.setattr(vi.socket, "gethostbyaddr", gethostbyaddr)
+
+    def test_no_name_is_an_answer(self, monkeypatch):
+        self._raise(monkeypatch, socket.herror(1, "Unknown host"))
+        assert vi.reverse_dns("8.8.8.8") == ""
+
+    @pytest.mark.parametrize("error", [socket.herror(2, "try again"), TimeoutError()])
+    def test_resolver_trouble_is_not(self, monkeypatch, error):
+        self._raise(monkeypatch, error)
+        assert vi.reverse_dns("8.8.8.8") is None
+
+
+class HostnameCursor:
+    def __init__(self, cached_rows):
+        self._cached = cached_rows
+        self.updates = []
+
+    def execute(self, query, params=None):
+        if query.startswith("UPDATE"):
+            self.updates.append(params)
+
+    def fetchall(self):
+        return self._cached
+
+
+class TestResolveHostnames:
+    def test_only_uncached_ips_are_looked_up_and_failures_are_not_cached(self):
+        cur = HostnameCursor([{"ip": "8.8.8.8", "hostname": ""}])
+        answers = {"1.1.1.1": "one.one.one.one", "9.9.9.9": None}
+        found = vi.resolve_hostnames(
+            ["8.8.8.8", "1.1.1.1", "9.9.9.9", "10.0.0.1", "unknown"], cur, answers.__getitem__
+        )
+        assert found == {"8.8.8.8": "", "1.1.1.1": "one.one.one.one"}
+        assert cur.updates == [("one.one.one.one", "1.1.1.1")]

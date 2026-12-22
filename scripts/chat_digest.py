@@ -10,6 +10,10 @@ and bots get their own section. Subject counts are humans only. A crawler-owned
 org (Meta, OpenAI, ...) on a browser-looking visitor annotates the line as
 suspected automation; it never hides the visitor.
 
+RC1-846: a human-classed visitor that reads several machine files within a
+minute, or comes from a cloud server's hostname, is labeled "likely automated"
+with the reason, and the human view and download counts say how many are.
+
 Caveat: narratives and return flags identify an IP, not necessarily one
 person; a shared or corporate network can blend several people into one block.
 
@@ -85,6 +89,11 @@ def _visitor_ips(view_rows: list[dict], download_rows: list[dict]) -> dict[str, 
     return visitors
 
 
+def _split(total: int, automated: int) -> str:
+    """" (24 likely automated, 6 other)", or "" when none are (RC1-846)."""
+    return f" ({automated} likely automated, {total - automated} other)" if automated else ""
+
+
 def _return_flag(hist: dict | None) -> str:
     if not hist or not hist.get("prior_days"):
         return ""
@@ -148,6 +157,7 @@ def build_digest(
     as_of: date | None = None,
     ask_rows: list[dict] | None = None,
     check_rows: list[dict] | None = None,
+    hostnames: dict[str, str] | None = None,
 ) -> tuple[str, str]:
     """Pure formatter: rows in, (subject, body) out. No IO.
 
@@ -184,6 +194,13 @@ def build_digest(
             info = enrichment.get(ip)
             v["info"] = info
             v["where"] = vi.location_line(info) or "location unknown"
+    automated = {
+        ip: reasons
+        for ip, v in humans.items()
+        if (reasons := vi.automation_reasons(v["views"], (hostnames or {}).get(ip)))
+    }
+    automated_views = sum(1 for r in human_views if r["ip_address"] in automated)
+    automated_downloads = sum(1 for r in human_downloads if r["ip_address"] in automated)
 
     text = f"Resume Site Digest - {today}\n"
     text += "=" * 60 + "\n\n"
@@ -197,10 +214,14 @@ def build_digest(
             referrers[r["referrer"] or "Direct"] += 1
             if r.get("src"):
                 src_tags[r["src"]] += 1
-        n = len({r["ip_address"] for r in human_views})
+        viewers = {r["ip_address"] for r in human_views}
+        n = len(viewers)
         suffix = "" if n == 1 else "s"
         text += f"PAGE VIEWS: {len(human_views)} views, {n} unique visitor{suffix} (humans)\n"
         text += RULE + "\n"
+        if automated_views:
+            text += f"  Views: {len(human_views)}{_split(len(human_views), automated_views)}\n"
+            text += f"  Visitors: {n}{_split(n, len(viewers & automated.keys()))}\n"
         text += "  By page:\n"
         for path, count in sorted(paths.items(), key=lambda x: -x[1]):
             text += f"    {path} - {count}\n"
@@ -225,6 +246,8 @@ def build_digest(
         )
         for ip, v in ordered:
             headline = [ip, v["where"], vi.device_type(v["ua"])]
+            if ip in automated:
+                headline.append(f"likely automated ({'; '.join(automated[ip])})")
             if vi.is_crawler_org((v["info"] or {}).get("org")):
                 headline.append("suspected automation (crawler org)")
             flag = _return_flag(history.get(ip))
@@ -247,7 +270,8 @@ def build_digest(
             text += "\n"
 
     if human_downloads:
-        text += f"DOWNLOADS ({len(human_downloads)})\n"
+        text += f"DOWNLOADS ({len(human_downloads)})"
+        text += f"{_split(len(human_downloads), automated_downloads)}\n"
         text += RULE + "\n"
         for dl in human_downloads:
             where = humans[dl["ip_address"]]["where"]
@@ -255,6 +279,7 @@ def build_digest(
                 f"  {dl['format'].upper()} - {_time(dl['created_at'])} - "
                 f"IP: {dl['ip_address']} - {where}"
                 + (f" - src: {dl['src']}" if dl.get("src") else "")
+                + (" - likely automated" if dl["ip_address"] in automated else "")
                 + "\n"
             )
         text += "\n"
@@ -407,8 +432,10 @@ def build_digest(
     c_count = len(contact_rows)
     s_count = len(sessions)
     subject = (
-        f"Resume Digest: {v_count} view{'s' if v_count != 1 else ''}, "
-        f"{d_count} download{'s' if d_count != 1 else ''}, "
+        f"Resume Digest: {v_count} view{'s' if v_count != 1 else ''}"
+        f"{_split(v_count, automated_views)}, "
+        f"{d_count} download{'s' if d_count != 1 else ''}"
+        f"{_split(d_count, automated_downloads)}, "
         f"{c_count} contact{'s' if c_count != 1 else ''}, "
         f"{s_count} chat{'s' if s_count != 1 else ''}"
     )
@@ -502,6 +529,20 @@ def run(dry_run: bool = False):
             conn.rollback()
             print(f"IP enrichment degraded ({e}); digest continues bare", file=sys.stderr)
 
+        # RC1-846: visitors the user agent calls human, minus the owner's IPs.
+        human_ips = {
+            r["ip_address"]
+            for r in [*view_rows, *download_rows]
+            if vi.classify(r.get("user_agent")) == vi.VISITOR_HUMAN
+        } - vi.self_ips()
+        hostnames: dict[str, str] = {}
+        try:
+            hostnames = vi.resolve_hostnames(human_ips, cur)
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            print(f"reverse DNS degraded ({e}); no hosting labels", file=sys.stderr)
+
         history: dict[str, dict] = {}
         if night_ips:
             cur.execute(
@@ -549,7 +590,7 @@ def run(dry_run: bool = False):
         view_rows, download_rows, contact_rows, chat_rows, enrichment, history, today,
         self_ips=vi.self_ips(), match_rows=match_rows,
         applications=applications, as_of=date.today(), ask_rows=ask_rows,
-        check_rows=check_rows,
+        check_rows=check_rows, hostnames=hostnames,
     )
 
     if dry_run:
