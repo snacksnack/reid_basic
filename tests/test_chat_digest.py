@@ -1,9 +1,9 @@
 """RC1-684: digest formatting - bot/human split, narratives, src tags, return flags."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import visitor_intel as vi
-from scripts.chat_digest import MAX_CHECK_LINES, _lookup_order, build_digest
+from scripts.chat_digest import EASTERN, MAX_CHECK_LINES, _lookup_order, build_digest
 
 META_UA = "meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)"
 CHROME_UA = (
@@ -16,7 +16,7 @@ TODAY = "Tuesday, November 24, 2026"
 
 
 def t(hour, minute, second=0):
-    return datetime(2026, 11, 24, hour, minute, second)
+    return datetime(2026, 11, 24, hour, minute, second, tzinfo=EASTERN)
 
 
 def view(ip, path, when, ua=CHROME_UA, referrer="", src=None):
@@ -48,7 +48,7 @@ def _mixed_night():
         download(META_IP, "pdf", t(3, 27, 32), ua=META_UA),
         download(META_IP, "docx", t(7, 3, 45), ua=META_UA),
     ]
-    history = {HUMAN_IP: {"prior_days": 2, "first_seen": datetime(2026, 11, 12)}}
+    history = {HUMAN_IP: {"prior_days": 2, "first_seen": datetime(2026, 11, 12, tzinfo=EASTERN)}}
     return build_digest(views, downloads, [], [], ENRICHMENT, history, TODAY)
 
 
@@ -329,6 +329,26 @@ class TestUnknownIp:
             [view("203.0.113.9", "/", t(10, 0))], [], [], [], {}, {}, TODAY
         )
         assert "203.0.113.9 - location unknown - desktop" in text
+
+
+class TestEasternTimes:
+    """RC1-853: UTC timestamps are shown in Eastern, daylight saving included."""
+
+    @staticmethod
+    def digest(when, history=None) -> str:
+        return build_digest([view(HUMAN_IP, "/", when)], [], [], [], {}, history or {}, TODAY)[1]
+
+    def test_winter_and_summer_times(self):
+        winter = self.digest(datetime(2026, 12, 22, 3, 23, 41, tzinfo=timezone.utc))
+        summer = self.digest(datetime(2026, 7, 22, 3, 23, 41, tzinfo=timezone.utc))
+        assert "10:23:41 PM  /" in winter
+        assert "11:23:41 PM  /" in summer
+        assert "All times are Eastern." in winter
+
+    def test_first_seen_uses_the_eastern_day(self):
+        first = datetime(2026, 12, 16, 2, 0, tzinfo=timezone.utc)
+        text = self.digest(t(10, 0), {HUMAN_IP: {"prior_days": 1, "first_seen": first}})
+        assert "seen 1 prior day, first Dec 15" in text
 
 
 class TestAskSection:
