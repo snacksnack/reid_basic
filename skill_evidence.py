@@ -10,6 +10,7 @@ line offers related skills instead, so the bot has something true to add.
 """
 
 import re
+from functools import lru_cache
 
 SKILL_LINES = (
     "Languages",
@@ -73,6 +74,7 @@ def _names(text: str, skill: str) -> bool:
     return any(re.search(rf"(?<!\w){re.escape(t)}(?!\w)", text, re.IGNORECASE) for t in terms)
 
 
+@lru_cache(maxsize=2)  # the corpus only changes on a deploy or a local edit
 def _facts(resume: str, projects: str) -> dict[str, str]:
     employers = _employer_text(resume)
     technologies = _project_technologies(projects)

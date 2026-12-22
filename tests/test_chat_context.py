@@ -130,3 +130,8 @@ def test_every_technical_skill_is_listed(evidence):
 
 def test_question_without_a_skill_adds_no_question_facts():
     assert skill_evidence_for("Where did Reid go to college?", RESUME, PROJECTS) == ""
+
+
+def test_question_naming_two_skills_gets_exactly_those_two():
+    lines = skill_evidence_for("Has Reid used Athena and Bash?", RESUME, PROJECTS).splitlines()
+    assert [line.split(":")[0] for line in lines[1:]] == ["- Bash", "- Athena"]
