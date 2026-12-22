@@ -379,6 +379,8 @@ def _init_db():
                 """CREATE TABLE IF NOT EXISTS ip_enrichment (
                     ip TEXT PRIMARY KEY, org TEXT, city TEXT, region TEXT,
                     country TEXT, looked_up_at TIMESTAMPTZ DEFAULT NOW())""",
+                # RC1-846: reverse DNS name; '' = has none, NULL = not looked up yet
+                "ALTER TABLE ip_enrichment ADD COLUMN IF NOT EXISTS hostname TEXT",
                 # RC1-687: application list for digest correlation. Data lives
                 # only in this private DB (synced by scripts/sync_applications.py
                 # from the Job Scout workspace), never in the repo.

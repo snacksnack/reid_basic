@@ -425,3 +425,68 @@ class TestAgentGroups:
         assert "* BasisLabsTalentMonitor/1.0 - 158.106.197.62" in sourcing
         assert "* ChatGPT-User/1.0 - 20.30.40.50" in rest
         assert "Other agents" not in text
+
+
+CLOUD_IP = "35.210.81.133"
+OFFICE_IP = "104.132.1.1"
+BASIS_IP = "34.1.232.99"
+CLOUD_HOST = "133.81.210.35.bc.googleusercontent.com"
+GOOGLE = {"org": "Google LLC", "city": "New York", "region": "New York",
+          "country": "United States"}
+
+
+class TestLikelyAutomated:
+    """RC1-846: a crawler that claims to be Chrome is labeled, never hidden."""
+
+    def _night(self, hostnames=None):
+        views = [
+            view(CLOUD_IP, "/robots.txt", t(17, 18, 2)),
+            view(CLOUD_IP, "/sitemap.xml", t(17, 18, 2)),
+            view(CLOUD_IP, "/llms.txt", t(17, 18, 9)),
+            view(OFFICE_IP, "/", t(10, 0)),
+            view(BASIS_IP, "/robots.txt", t(4, 0), ua="BasisLabsTalentMonitor/1.0"),
+            view(BASIS_IP, "/llms.txt", t(4, 0, 1), ua="BasisLabsTalentMonitor/1.0"),
+        ]
+        downloads = [download(CLOUD_IP, "pdf", t(17, 18, 9)), download(OFFICE_IP, "pdf", t(10, 1))]
+        if hostnames is None:
+            hostnames = {CLOUD_IP: CLOUD_HOST, OFFICE_IP: "nyc-office.google.com",
+                         BASIS_IP: "99.232.1.34.bc.googleusercontent.com"}
+        return build_digest(views, downloads, [], [], dict.fromkeys(
+            (CLOUD_IP, OFFICE_IP, BASIS_IP), GOOGLE), {}, TODAY, hostnames=hostnames)
+
+    def _line(self, text, ip):
+        return next(line for line in text.splitlines() if line.startswith("*") and ip in line)
+
+    def test_crawler_is_labeled_with_both_reasons_and_still_listed(self):
+        _, text = self._night()
+        assert (
+            f"likely automated (read 3 machine files within a minute; cloud server {CLOUD_HOST})"
+            in self._line(text, CLOUD_IP)
+        )
+        assert "PDF download" in text.split(CLOUD_IP)[1].split("*")[0]
+
+    def test_google_office_visitor_stays_human(self):
+        _, text = self._night()
+        assert "likely automated" not in self._line(text, OFFICE_IP)
+
+    def test_sourcing_monitor_is_unchanged(self):
+        _, text = self._night()
+        line = self._line(text, BASIS_IP)
+        assert "BasisLabsTalentMonitor" in line
+        assert "likely automated" not in line
+
+    def test_counts_are_split(self):
+        subject, text = self._night()
+        assert subject.startswith(
+            "Resume Digest: 4 views (3 likely automated, 1 other), "
+            "2 downloads (1 likely automated, 1 other), 0 contacts"
+        )
+        assert "  Views: 4 (3 likely automated, 1 other)" in text
+        assert "  Visitors: 2 (1 likely automated, 1 other)" in text
+        assert "DOWNLOADS (2) (1 likely automated, 1 other)" in text
+
+    def test_failed_reverse_dns_leaves_the_behavior_label(self):
+        _, text = self._night(hostnames={})
+        line = self._line(text, CLOUD_IP)
+        assert "machine files" in line
+        assert "cloud server" not in line
